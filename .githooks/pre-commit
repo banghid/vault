@@ -1,0 +1,5 @@
+#!/bin/sh
+if git diff --cached -U0 -- . ':(exclude).githooks/*' | grep -iE 'password|secret|token|BEGIN .*PRIVATE KEY'; then
+  echo "BLOCKED: pola secret terdeteksi"; exit 1
+fi
+
