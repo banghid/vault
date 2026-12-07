@@ -60,40 +60,84 @@ Belum tercatat, perlu dilengkapi:
 | Lokasi simpan | `/var/lib/asterisk/sound/id/<tenant>/` |
 | Penamaan file | belum tercatat |
 
-### Pertanyaan terbuka — template mana yang statis, mana yang dinamis
+### Prinsip: template mengikuti usecase, bukan satu naskah global
 
-**Status: BELUM DIJAWAB. Perlu ditanyakan ke pemilik sistem.**
+**Ini jawaban atas pertanyaan sebelumnya.** Tidak ada satu template yang berlaku
+untuk semua panggilan. Setiap usecase autocall punya naskah sendiri, dan
+komposisi statis/dinamisnya berbeda per usecase.
 
-Yang perlu dipastikan:
+Artinya: daftar template **tidak bisa** dibuat sekali untuk semua. Yang benar
+adalah matriks usecase × template.
 
-1. Daftar **template kalimat statis** — bagian yang sama untuk semua panggilan
-   (mis. salam pembuka, penutup, instruksi). Ini bisa di-generate sekali lalu
-   disimpan sebagai file audio tetap.
-2. Daftar **template kalimat dinamis** — bagian yang berubah per panggilan
-   (mis. nama site, kode tiket, root cause, durasi gangguan). Ini harus
-   di-generate saat runtime atau dirakit dari potongan audio.
-3. Cara penggabungan: apakah Asterisk memutar beberapa file berurutan,
-   atau ada proses penyatuan audio sebelum diputar.
-4. Apakah hasil TTS dinamis di-cache, dan berapa lama masa berlakunya.
-5. Siapa yang berwenang mengubah teks template, dan lewat mekanisme apa.
+### Matriks usecase → template
 
-Kotak isian untuk jawaban:
+Tabel ini yang perlu diisi. Satu baris per usecase.
+
+| Usecase / endpoint | Naskah | Bagian statis | Bagian dinamis | Lokasi audio |
+|---|---|---|---|---|
+| `/autocall` (incident) | | | | |
+| `/autocall/enhancement` | | | | |
+| `/vandalism` | | | | |
+| `/fme` | | | | |
+
+Catatan: `VVIPflag` di `/autocall` menghasilkan 6 kategori (`CRITICAL`, `USO`,
+`GTR`, `VIP`, `GTR_VIP`, `IWFM`). Kalau naskahnya berbeda per kategori, tabel
+di atas perlu dipecah lagi per flag.
+
+### Pertanyaan per usecase
+
+Untuk **setiap** usecase, jawab lima hal ini secara terpisah:
+
+1. Naskah lengkap yang diucapkan (satu contoh utuh, dari awal sampai akhir)
+2. Bagian mana yang tetap untuk semua panggilan pada usecase itu
+3. Bagian mana yang berubah, dan field sumbernya dari request API mana
+4. Cara merakit: putar beberapa file berurutan, atau satukan dulu jadi satu file
+5. Siapa pemilik naskah usecase itu, dan lewat mekanisme apa perubahan dilakukan
+
+### Yang tetap berlaku lintas usecase
+
+Meski naskah beda-beda, empat hal ini sama untuk semua:
+
+| Aspek | Nilai |
+|---|---|
+| Mesin TTS | ElevenLabs, suara **Sara** |
+| Format audio | harus konsisten dengan yang sudah ada di folder tenant |
+| Lokasi simpan | `/var/lib/asterisk/sound/id/<tenant>/` |
+| Pemilik folder | user `asterisk`, permission `755` |
+
+Kalau salah satu usecase memakai format audio berbeda dari yang lain, itu
+temuan — dan perlu dicatat sebagai pengecualian, bukan aturan.
+
+### Kotak isian
 
 ```
-Template statis:
-  - 
+Usecase: /autocall (incident)
+  Naskah utuh       : 
+  Statis            : 
+  Dinamis + sumber  : 
+  Cara merakit      : 
+  Pemilik naskah    : 
 
-Template dinamis:
-  - 
+Usecase: /autocall/enhancement
+  Naskah utuh       : 
+  Statis            : 
+  Dinamis + sumber  : 
+  Cara merakit      : 
+  Pemilik naskah    : 
 
-Cara penggabungan:
+Usecase: /vandalism
+  Naskah utuh       : 
+  Statis            : 
+  Dinamis + sumber  : 
+  Cara merakit      : 
+  Pemilik naskah    : 
 
-
-Cache TTL:
-
-
-Pemilik teks template:
-
+Usecase: /fme
+  Naskah utuh       : 
+  Statis            : 
+  Dinamis + sumber  : 
+  Cara merakit      : 
+  Pemilik naskah    : 
 ```
 
 ---

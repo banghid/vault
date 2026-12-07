@@ -453,51 +453,117 @@ curl -k -u '<user>:<kredensial>' \
 
 ## 8. Mengubah audio / template suara
 
-**Tergantung jawaban § 3 dokumen pendamping (statis vs dinamis).** Kerangka:
+**Prinsip: naskah berbeda per usecase.** Tidak ada satu template untuk semua
+panggilan. Sebelum mengubah apa pun, pastikan dulu kamu sedang mengubah
+usecase yang mana — `incident`, `enhancement`, `vandalism`, atau `fme`.
 
-### 8.1 Kalau template statis (audio tetap)
+Naskah tiap usecase bisa beda panjang, beda struktur, dan beda cara perakitannya.
+Detail per usecase: § 3 dokumen pendamping (`2026-12-06-autocall-dokumentasi.md`).
+
+### 8.1 Langkah 0 — identifikasi usecase & tenant dulu
 
 ```bash
-# 1. generate audio dari teks (ElevenLabs, suara Sara)
-#    format & sample rate harus sama dengan file yang sudah ada
+# tenant mana saja yang ada
+ls -la /var/lib/asterisk/sound/id/
 
-# 2. cek format file yang berlaku
-file /var/lib/asterisk/sound/id/<tenant>/*.wav | head -3
+# isi satu tenant, lihat pola penamaan
+ls -la /var/lib/asterisk/sound/id/<tenant>/ | head -40
 
-# 3. backup file lama sebelum menimpa
-cp /var/lib/asterisk/sound/id/<tenant>/<file> \
-   /var/lib/asterisk/sound/id/<tenant>/<file>.bak
-
-# 4. taruh file baru, pastikan owner & permission sama
-chown asterisk:asterisk /var/lib/asterisk/sound/id/<tenant>/<file>
-chmod 644 /var/lib/asterisk/sound/id/<tenant>/<file>
-
-# 5. uji putar
-asterisk -rx 'file convert /var/lib/asterisk/sound/id/<tenant>/<file> /tmp/uji'
+# cek format audio yang berlaku di tenant itu
+file /var/lib/asterisk/sound/id/<tenant>/*.wav | head -5
 ```
 
-### 8.2 Kalau template dinamis (dirakit saat runtime)
+Dari hasil ini kamu tahu: apakah naskahnya dipecah jadi banyak file kecil
+(statis + potongan), atau satu file panjang per usecase.
 
-Belum bisa diisi sebelum § 3 dijawab. Yang perlu diketahui:
+**Jangan menebak format.** Samakan dengan file yang sudah ada di tenant yang sama.
+Kalau usecase lain memakai format berbeda, itu pengecualian yang harus dicatat.
 
-- Apakah audio dinamis di-generate ke file lalu diputar, atau
-- Dirakit dari potongan audio statis (nama site, angka, kode tiket), atau
-- Di-stream langsung
-
-### 8.3 Verifikasi audio terpasang
+### 8.2 Kalau audio statis (satu file, tidak berubah)
 
 ```bash
+T=/var/lib/asterisk/sound/id/<tenant>
+F=<nama-file>
+
+# 1. backup dulu — wajib
+cp "$T/$F" "$T/$F.bak-$(date +%F)"
+
+# 2. taruh file baru (timpa)
+#    owner & permission harus sama dengan file lama
+chown asterisk:asterisk "$T/$F"
+chmod 644 "$T/$F"
+
+# 3. verifikasi terpasang & bisa dibaca
+ls -la "$T/$F"
 asterisk -rx 'core show sounds' | grep <tenant>
 ```
 
-### 8.4 Rollback
+Tidak perlu reload Asterisk — file audio dibaca saat diputar.
+
+### 8.3 Kalau audio dirakit dari potongan
+
+Yang perlu diverifikasi sebelum mengubah:
 
 ```bash
-mv /var/lib/asterisk/sound/id/<tenant>/<file>.bak \
-   /var/lib/asterisk/sound/id/<tenant>/<file>
+# potongan mana yang dipakai usecase ini → ada di dialplan
+asterisk -rx 'dialplan show ovrs01_dev' | grep -i play
+asterisk -rx 'dialplan show ovrs04_dev' | grep -i play
+asterisk -rx 'dialplan show ovrs05_dev' | grep -i play
 ```
 
-Tidak perlu reload — Asterisk membaca file audio saat diputar.
+Urutan `Playback()` / `Background()` di dialplan menentukan urutan potongan.
+Kalau mengubah isi satu potongan, semua usecase yang memakai potongan itu ikut
+berubah — **cek dulu siapa saja pemakainya**:
+
+```bash
+grep -rn '<nama-file>' /etc/asterisk/
+```
+
+### 8.4 Kalau audio di-generate saat runtime (TTS dinamis)
+
+Belum bisa diisi — perlu konfirmasi dulu apakah modelnya:
+
+- generate ke file lalu putar, atau
+- rakit dari potongan statis (nama site, digit angka, kode tiket), atau
+- stream langsung ke channel
+
+Kalau hasil TTS disimpan sementara, wajib diketahui: lokasi cache, masa berlaku,
+dan apa yang terjadi kalau cache penuh. Perlu ditanyakan ke pemilik sistem.
+
+### 8.5 Verifikasi audio terpasang
+
+```bash
+# daftar sound yang dikenali Asterisk
+asterisk -rx 'core show sounds' | grep <tenant>
+
+# uji putar ke extension internal sendiri (jangan ke nomor PIC)
+# dari CLI Asterisk:
+#   channel originate Local/<ext-internal>@<context> application Playback <file>
+```
+
+### 8.6 Rollback
+
+```bash
+T=/var/lib/asterisk/sound/id/<tenant>
+F=<nama-file>
+
+ls -la "$T/$F".bak-*          # lihat backup yang ada
+cp "$T/$F.bak-<tanggal>" "$T/$F"
+chown asterisk:asterisk "$T/$F"
+chmod 644 "$T/$F"
+```
+
+Tidak perlu reload.
+
+### 8.7 Yang wajib dicatat setiap kali mengubah audio
+
+| Hal | Kenapa |
+|---|---|
+| Usecase yang terdampak | satu file bisa dipakai beberapa usecase |
+| Tenant yang terdampak | folder terpisah per tenant |
+| Nama backup | untuk rollback |
+| Tanggal perubahan | jejak audit |
+| Siapa yang meminta perubahan | kalau naskah salah, jelas asalnya |
 
 ---
 
