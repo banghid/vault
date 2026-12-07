@@ -262,13 +262,15 @@ Catatan: frekuensi 30 menit dipertimbangkan lalu ditolak. Job routing = job LLM,
 | 9 | Trigger bot | PR request review ke user (lead dev) |
 | 10 | Jadwal bot | 15 menit |
 
-### Keputusan yang masih terbuka (Inisiatif 2)
+### Keputusan Inisiatif 2 (sudah diambil 2026-12-07)
 
-| # | Pertanyaan | Dampak |
-|---|---|---|
-| 1 | Bentuk tim AI: satu agent multi-peran atau 4 profile Hermes terpisah? | Isolasi konteks vs kesederhanaan |
-| 2 | Trigger: Telegram manual atau brief di `01-projects/<slug>/00-brief.md`? | Alur kerja harian |
-| 3 | Output akhir: dokumen vault atau GitHub Issue? | Tempat sign-off |
+| # | Pertanyaan | Keputusan | Alasan |
+|---|---|---|---|
+| 1 | Bentuk tim AI | **Satu agent multi-peran** via `delegate_task` | Isolasi konteks sama dengan profile terpisah, tanpa biaya 4x system prompt/memory/cron. Handoff lewat file, jadi memori per peran tidak perlu persist |
+| 2 | Trigger | **Brief di vault kanonik**, Telegram hanya cara cepat mengisi brief | Gate butuh artefak yang bisa dibaca ulang dan ditandatangani; chat tidak bisa |
+| 3 | Output | **Vault kanonik**, GitHub Issue hanya handoff task ke programmer | Programmer hidup di GitHub; Issue hasil ekspor dari `06-plan.md`, bukan sumber kebenaran |
+
+Konsekuensi: App `nsoc-pr-review-bot` perlu tambahan permission `issues: write` kalau Issue mau dibuat otomatis. Tanpa itu, issue dibuat manual oleh user.
 
 ---
 
