@@ -13,7 +13,7 @@ Status: LIVE sejak 2026-12-07.
 - LLM: 9router `http://127.0.0.1:20128/v1`, combo `code-review`
 
 ## Perilaku
-- Hanya review PR open yang request review ke `banghid`, bukan draft
+- Review SEMUA PR open, bukan draft (tanpa filter reviewer — user satu-satunya reviewer di org)
 - SHA sudah pernah direview: dilewati (push baru = review ulang)
 - Event review: COMMENT. Tidak approve, tidak merge
 - Maks 3 PR per run, diff dipotong di 60.000 karakter
