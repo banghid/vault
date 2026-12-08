@@ -224,14 +224,19 @@ AC:
 | 6 | Attachment email di MVP? | Tidak |
 | 7 | Retensi audit log? | 90 hari operasional, sisanya arsip |
 
-### Ketergantungan baru yang harus diselesaikan Sprint 0
+### Ketergantungan Sprint 0
 
-| # | Item | Pemilik | Kenapa blocker |
-|---|---|---|---|
-| D1 | Daftarkan IP gateway ke allowlist relay SMTP | Tim mail + infra | Tanpa ini semua email ditolak |
-| D2 | Konfirmasi apakah relay port 25 mendukung STARTTLS | Tim mail | Menentukan apakah isi email bisa dienkripsi |
-| D3 | Kredensial & endpoint API provider SMS | Tim platform | Diperlukan untuk adapter Sprint 1 |
-| D4 | Alamat pengirim (sender) yang diizinkan relay | Tim mail | Relay biasanya menolak sender di luar domain resmi |
+**Tidak ada blocker jaringan.** Service akan berjalan di VM yang sudah terbukti bisa
+konek ke API provider SMS maupun SMTP relay `10.38.37.73:25` — allowlist relay dan
+egress firewall sudah tervalidasi di VM tersebut.
+
+Sisa item yang dicek saat implementasi (bukan blocker gate):
+
+| # | Item | Kapan dicek |
+|---|---|---|
+| C1 | Apakah relay port 25 menerima STARTTLS | Saat menyiapkan transport email |
+| C2 | Alamat pengirim (sender) yang diizinkan relay | Saat uji kirim pertama |
+| C3 | Endpoint + kredensial API provider SMS | Saat menyiapkan adapter SMS |
 
 ## 8. Rencana sprint (indikatif)
 

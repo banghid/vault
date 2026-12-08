@@ -84,7 +84,7 @@ Estimasi: Sprint 1 = API + auth + queue + provider adapter; Sprint 2 = idempoten
 | A8 | Retensi audit log **90 hari** di DB operasional (**terkonfirmasi**), sisanya arsip | Arsip bisa ClickHouse atau dump terjadwal |
 | A9 | Idempotency window 24 jam per `request_id` | Perlu tabel tambahan / pembersihan |
 | A10 | Vendor/outsourced tidak punya akun corp (identity gap) → dapat API key dari tim platform, tanpa LDAP/SIAD | Perlu prosedur approval manual + catatan pemilik key |
-| A11 | Gateway punya IP internal statis yang diizinkan relay SMTP | Kalau dinamis, kirim email gagal — perlu koordinasi tim mail |
+| A11 | ~~Gateway punya IP internal statis yang diizinkan relay SMTP~~ **TERKONFIRMASI**: service jalan di VM yang sudah proven konek ke API SMS & SMTP relay | Tidak ada risiko allowlist |
 | A12 | STARTTLS tidak tersedia/ tidak diwajibkan di port 25 | Isi email lewat jalur tanpa enkripsi — lihat R8 |
 
 ## 7. Risiko
@@ -94,7 +94,7 @@ Estimasi: Sprint 1 = API + auth + queue + provider adapter; Sprint 2 = idempoten
 | ~~Provider SMS tidak punya HTTP API~~ **TERTUTUP**: 1 provider, API HTTP | — | — | Tidak ada aksi lanjutan |
 | ~~Detail SMTP relay belum ada~~ **TERTUTUP**: `10.38.37.73:25`, tanpa auth | — | — | Konfirmasi IP gateway terdaftar di allowlist relay (A11) |
 | R8: SMTP port 25 tanpa auth & tanpa TLS — isi email (termasuk OTP) lewat jalur tanpa enkripsi | S | Tinggi (kebocoran OTP) | Jatah VLAN internal khusus; minta STARTTLS bila tim mail mengizinkan; OTP email pendek & sekali pakai |
-| R9: IP gateway tidak terdaftar di allowlist relay → semua email ditolak | S | Tinggi (fitur email mati) | Daftarkan IP di Sprint 0, uji kirim 1 email sebelum coding |
+| ~~R9: IP gateway tidak terdaftar di allowlist relay~~ **TERTUTUP**: VM sudah terbukti konek ke kedua kanal | — | — | Uji kirim 1 email sebagai smoke test, bukan blocker |
 | Identity gap: pemilik API key vendor tidak terikat identitas corp | T | Sedang (audit lemah) | Wajib isi nama PIC + unit di metadata key; review kuartalan |
 | Rate limit salah set → penolakan palsu saat puncak | S | Sedang | Mulai longgar (10 rps), ukur, baru ketatkan |
 | Air-gapped: dependency/library baru tidak tersedia di mirror lokal | S | Sedang (jadwal) | Pilih stack yang sudah ada di repo internal; cek mirror Sprint 0 |

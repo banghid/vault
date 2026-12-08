@@ -63,6 +63,16 @@ Kredensial tersebar di banyak server, tidak ada satu titik audit siapa mengirim 
 - Stack usulan: NestJS + Redis (queue) + MariaDB (audit), konsisten dengan stack tim
 - Firewall: expose hanya port gateway; egress ke provider dibatasi per tujuan (DOCKER-USER)
 
+### Konektivitas (terkonfirmasi 2026-12-08)
+
+Service akan berjalan di **VM yang sudah terbukti bisa konek ke kedua kanal**:
+API provider SMS dan SMTP relay `relay.telkomsel.co.id:25`. Artinya allowlist relay,
+egress firewall, dan jalur jaringan sudah tervalidasi di VM tersebut — bukan asumsi lagi.
+
+Yang tetap harus dicek saat implementasi (bukan blocker):
+- Apakah relay port 25 menerima STARTTLS
+- Alamat pengirim (sender) yang diizinkan relay
+
 ## Jawaban pertanyaan terbuka (2026-12-08)
 
 | # | Pertanyaan | Jawaban |
