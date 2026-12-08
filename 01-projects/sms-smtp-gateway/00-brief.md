@@ -63,15 +63,26 @@ Kredensial tersebar di banyak server, tidak ada satu titik audit siapa mengirim 
 - Stack usulan: NestJS + Redis (queue) + MariaDB (audit), konsisten dengan stack tim
 - Firewall: expose hanya port gateway; egress ke provider dibatasi per tujuan (DOCKER-USER)
 
-## Pertanyaan terbuka
+## Jawaban pertanyaan terbuka (2026-12-08)
 
-1. Provider SMS yang dipakai sekarang apa? Satu atau lebih? Ada API HTTP-nya?
-2. SMTP relay internal: host mana, auth-nya apa (IP allowlist / user-pass / TLS)?
-3. Client pertama yang akan memakai siapa? (menentukan bentuk API & volume)
-4. Perkiraan volume: SMS/hari, email/hari?
-5. Perlu prioritas antrean (mis. OTP didahulukan dari notifikasi massal)?
-6. Apakah perlu attachment untuk email di MVP?
-7. Retensi audit log berapa lama? (kebijakan compliance)
+| # | Pertanyaan | Jawaban |
+|---|---|---|
+| 1 | Provider SMS | **Satu provider**, berbentuk **API HTTP** |
+| 2 | SMTP relay | Host `relay.telkomsel.co.id`, IP `10.38.37.73`, **port 25**, **tanpa autentikasi** (IP allowlist) |
+| 3 | Client pertama | Tim internal sendiri — verifikasi identitas dengan kirim OTP via SMS atau email |
+| 4 | Volume | Kecil: **~50 SMS/hari**, tidak rutin. Use case saat ini hanya OTP internal satu aplikasi |
+| 5 | Prioritas antrean | **Ya — OTP didahulukan** |
+| 6 | Attachment email di MVP | **Belum perlu** |
+| 7 | Retensi audit log | **90 hari** di DB operasional, sisanya masuk arsip |
+
+### Dampak jawaban terhadap scope
+
+- **Prioritas antrean masuk MVP** (sebelumnya non-goal). Perlu 2 lane: `otp` (tinggi) dan `bulk` (normal).
+- **Volume kecil** → sizing Redis/worker sederhana, rate limit longgar. Tidak perlu tuning throughput.
+- **SMTP port 25 tanpa auth** → relay mengandalkan IP allowlist. Gateway harus punya IP statis dan
+  koneksi hanya ke `10.38.37.73:25`. Tidak ada TLS di port 25 (STARTTLS opsional, perlu konfirmasi tim mail).
+- **Tidak ada TLS/auth di SMTP** menaikkan risiko penyadapan di jalur internal → catat sebagai risiko,
+  mitigasi: jalur VLAN internal + tidak mengirim isi sensitif selain OTP.
 
 ## Referensi
 

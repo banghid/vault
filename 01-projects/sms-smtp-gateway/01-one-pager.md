@@ -55,7 +55,9 @@ Estimasi: Sprint 1 = API + auth + queue + provider adapter; Sprint 2 = idempoten
 - Tidak ada multi-tenant billing.
 - Tidak ada portal self-service pendaftaran API key. Onboarding manual oleh tim platform.
 - Tidak ada webhook callback ke client (client poll status).
-- Tidak ada prioritas antrean di MVP (satu antrean FIFO per channel).
+- ~~Tidak ada prioritas antrean~~ **DIBATALKAN**: prioritas antrean masuk MVP (2 lane: `otp`, `bulk`).
+- Tidak ada failover otomatis antar provider SMS (hanya 1 provider terpasang).
+- Tidak ada enkripsi payload email di luar jalur internal (relay port 25 tanpa auth/TLS).
 
 ## 5. Metrik sukses
 
@@ -72,23 +74,27 @@ Estimasi: Sprint 1 = API + auth + queue + provider adapter; Sprint 2 = idempoten
 
 | Kode | Asumsi | Dampak bila salah |
 |---|---|---|
-| A1 | Provider SMS punya HTTP API (bukan hanya SMPP) | Perlu adaptor SMPP, +1 sprint |
-| A2 | SMTP relay internal menerima auth user-pass + TLS di port 587 | Perlu kerja sama tim mail, risiko jadwal |
-| A3 | Client pertama: 1 aplikasi pilot (asumsi: aplikasi notifikasi internal) | Pilot bergeser, UAT ikut geser |
-| A4 | Volume: 5.000 SMS/hari, 20.000 email/hari, puncak 3x rata-rata | Sizing Redis/worker dan rate limit berubah |
+| A1 | ~~Provider SMS punya HTTP API~~ **TERKONFIRMASI**: 1 provider, API HTTP | Tidak ada risiko adaptor SMPP |
+| A2 | ~~SMTP relay user-pass + TLS 587~~ **TERKONFIRMASI**: `relay.telkomsel.co.id` (`10.38.37.73`), port **25**, **tanpa auth** (IP allowlist) | Tidak ada TLS/STARTTLS di port 25 — lihat R8 |
+| A3 | ~~Client pertama aplikasi notifikasi~~ **TERKONFIRMASI**: tim internal sendiri, use case OTP (SMS/email) | — |
+| A4 | ~~5.000 SMS + 20.000 email/hari~~ **TERKONFIRMASI kecil**: ~50 SMS/hari, tidak rutin, email lebih sedikit | Sizing sederhana; rate limit longgar |
 | A5 | ≤ 10 aplikasi client di 6 bulan pertama | Perlu batch provisioning, tetap manual |
-| A6 | Tidak perlu prioritas antrean di MVP (OTP dan massal satu jalur) | OTP bisa telat saat blast; mitigasi: rate limit + backlog prioritas |
-| A7 | Tidak perlu attachment email di MVP | Client dengan attachment tetap integrasi sendiri |
-| A8 | Retensi audit log 90 hari di DB operasional, 1 tahun agregat | Perlu ClickHouse lebih awal |
+| A6 | ~~Tidak perlu prioritas antrean~~ **BERUBAH**: **prioritas antrean masuk MVP** — 2 lane `otp` (tinggi) dan `bulk` (normal) | Menambah 1 task di Sprint 2 |
+| A7 | Tidak perlu attachment email di MVP (**terkonfirmasi**) | Client dengan attachment tetap integrasi sendiri |
+| A8 | Retensi audit log **90 hari** di DB operasional (**terkonfirmasi**), sisanya arsip | Arsip bisa ClickHouse atau dump terjadwal |
 | A9 | Idempotency window 24 jam per `request_id` | Perlu tabel tambahan / pembersihan |
 | A10 | Vendor/outsourced tidak punya akun corp (identity gap) → dapat API key dari tim platform, tanpa LDAP/SIAD | Perlu prosedur approval manual + catatan pemilik key |
+| A11 | Gateway punya IP internal statis yang diizinkan relay SMTP | Kalau dinamis, kirim email gagal — perlu koordinasi tim mail |
+| A12 | STARTTLS tidak tersedia/ tidak diwajibkan di port 25 | Isi email lewat jalur tanpa enkripsi — lihat R8 |
 
 ## 7. Risiko
 
 | Risiko | Prob. | Dampak | Mitigasi |
 |---|---|---|---|
-| Provider SMS tidak punya HTTP API atau API tidak terdokumentasi | M | Tinggi (scope +1 sprint) | Konfirmasi A1 di Sprint 0 sebelum desain final |
-| Detail SMTP relay (host/auth/TLS) belum ada | T | Tinggi (blocker Sprint 1) | Kejar jawaban minggu 1; fallback: mode IP allowlist tanpa auth |
+| ~~Provider SMS tidak punya HTTP API~~ **TERTUTUP**: 1 provider, API HTTP | — | — | Tidak ada aksi lanjutan |
+| ~~Detail SMTP relay belum ada~~ **TERTUTUP**: `10.38.37.73:25`, tanpa auth | — | — | Konfirmasi IP gateway terdaftar di allowlist relay (A11) |
+| R8: SMTP port 25 tanpa auth & tanpa TLS — isi email (termasuk OTP) lewat jalur tanpa enkripsi | S | Tinggi (kebocoran OTP) | Jatah VLAN internal khusus; minta STARTTLS bila tim mail mengizinkan; OTP email pendek & sekali pakai |
+| R9: IP gateway tidak terdaftar di allowlist relay → semua email ditolak | S | Tinggi (fitur email mati) | Daftarkan IP di Sprint 0, uji kirim 1 email sebelum coding |
 | Identity gap: pemilik API key vendor tidak terikat identitas corp | T | Sedang (audit lemah) | Wajib isi nama PIC + unit di metadata key; review kuartalan |
 | Rate limit salah set → penolakan palsu saat puncak | S | Sedang | Mulai longgar (10 rps), ukur, baru ketatkan |
 | Air-gapped: dependency/library baru tidak tersedia di mirror lokal | S | Sedang (jadwal) | Pilih stack yang sudah ada di repo internal; cek mirror Sprint 0 |

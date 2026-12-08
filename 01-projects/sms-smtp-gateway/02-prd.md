@@ -173,6 +173,16 @@ Catatan: **tidak dikerjakan di MVP** kecuali sisa kapasitas Sprint 2. Lihat Back
 **Could.** Sebagai developer, saya ingin menerima callback saat status final, agar tidak perlu polling.
 Catatan: **tidak dikerjakan di MVP.** Lihat Backlog.
 
+### US-16 — Prioritas antrean OTP
+**Must.** Sebagai developer aplikasi OTP, saya ingin pesan OTP diproses lebih dulu daripada pesan non-OTP, agar kode verifikasi tidak tertahan di belakang antrean lain.
+
+AC:
+- Given antrean berisi 100 pesan `bulk` dan 1 pesan `otp`, When worker mengambil pekerjaan berikutnya, Then pesan `otp` diproses lebih dulu.
+- Given request menyertakan `priority: "otp"`, When diterima, Then respons 202 dan pesan masuk lane `otp`.
+- Given request tanpa field `priority`, When diterima, Then pesan masuk lane `bulk` (default).
+- Given lane `otp` kosong, When worker selesai, Then worker mengambil dari lane `bulk` tanpa idle.
+- Given pesan `otp` gagal setelah semua retry, When masuk dead-letter, Then tercatat dengan `priority=otp` agar mudah ditelusuri.
+
 ## 5. Won't (MVP ini)
 
 - UI web (dashboard, form, manajemen key).
@@ -181,10 +191,11 @@ Catatan: **tidak dikerjakan di MVP.** Lihat Backlog.
 - Template konten berversi + approval.
 - Multi-tenant billing.
 - Portal self-service pendaftaran API key.
-- Prioritas antrean (OTP didahulukan).
+- ~~Prioritas antrean (OTP didahulukan)~~ **PINDAH KE MUST** — lihat US-16.
 - Attachment email.
 - Webhook callback.
 - Multi-provider aktif bersamaan / failover otomatis.
+- Enkripsi payload email di luar jalur internal (relay port 25 tanpa auth/TLS).
 
 ## 6. Kebutuhan non-fungsional (ringkas, tanpa desain)
 
@@ -192,26 +203,35 @@ Catatan: **tidak dikerjakan di MVP.** Lihat Backlog.
 |---|---|
 | Ketersediaan API | ≥ 99,5% jam kerja |
 | Latensi terima request | p95 < 300 ms (hanya enqueue, bukan kirim) |
-| Throughput | 50 req/detik agregat (asumsi sesuai A4) |
+| Throughput | ~50 SMS/hari + email lebih sedikit (terkonfirmasi). Kapasitas desain 10 req/detik sudah jauh memadai |
 | Kehilangan pesan | 0 untuk request yang sudah dijawab 202 (dijaga DLQ + retry) |
 | Retensi audit | 90 hari operasional |
 | Keamanan | TLS internal, key disimpan sebagai hash, isi pesan diredaksi di log |
 | Deploy | Jenkins/Drone lokal atau Ansible via SSH/FTP, tanpa akses internet |
-| Ketergantungan eksternal | hanya provider SMS + SMTP relay internal |
+| Ketergantungan eksternal | 1 provider SMS (API HTTP) + SMTP relay `relay.telkomsel.co.id` (`10.38.37.73:25`, tanpa auth) |
 
 ## 7. Ketergantungan & pertanyaan terbuka
 
-| # | Pertanyaan | Asumsi sementara |
-|---|---|---|
-| 1 | Provider SMS: siapa, berapa, ada HTTP API? | A1: 1 provider, ada HTTP API |
-| 2 | SMTP relay: host, auth, TLS? | A2: user-pass + TLS port 587 |
-| 3 | Client pertama? | A3: 1 aplikasi notifikasi pilot |
-| 4 | Volume SMS/email per hari? | A4: 5.000 SMS, 20.000 email |
-| 5 | Perlu prioritas antrean? | A6: tidak di MVP |
-| 6 | Attachment email di MVP? | A7: tidak |
-| 7 | Retensi audit log? | A8: 90 hari + agregat 1 tahun |
+## 7. Ketergantungan (sudah terjawab 2026-12-08)
 
-Semua asumsi perlu jawaban sebelum gate desain (SA) ditutup.
+| # | Pertanyaan | Jawaban |
+|---|---|---|
+| 1 | Provider SMS: siapa, berapa, ada HTTP API? | 1 provider, API HTTP |
+| 2 | SMTP relay: host, auth, TLS? | `relay.telkomsel.co.id` / `10.38.37.73`, port 25, tanpa auth (IP allowlist) |
+| 3 | Client pertama? | Tim internal sendiri, use case OTP via SMS/email |
+| 4 | Volume SMS/email per hari? | ~50 SMS/hari, tidak rutin; email lebih sedikit |
+| 5 | Perlu prioritas antrean? | **Ya, OTP didahulukan** → US-16 |
+| 6 | Attachment email di MVP? | Tidak |
+| 7 | Retensi audit log? | 90 hari operasional, sisanya arsip |
+
+### Ketergantungan baru yang harus diselesaikan Sprint 0
+
+| # | Item | Pemilik | Kenapa blocker |
+|---|---|---|---|
+| D1 | Daftarkan IP gateway ke allowlist relay SMTP | Tim mail + infra | Tanpa ini semua email ditolak |
+| D2 | Konfirmasi apakah relay port 25 mendukung STARTTLS | Tim mail | Menentukan apakah isi email bisa dienkripsi |
+| D3 | Kredensial & endpoint API provider SMS | Tim platform | Diperlukan untuk adapter Sprint 1 |
+| D4 | Alamat pengirim (sender) yang diizinkan relay | Tim mail | Relay biasanya menolak sender di luar domain resmi |
 
 ## 8. Rencana sprint (indikatif)
 
