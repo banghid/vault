@@ -60,7 +60,14 @@ Kredensial tersebar di banyak server, tidak ada satu titik audit siapa mengirim 
 - Integrasi: provider SMS (vendor existing, TBD) + SMTP relay internal (TBD)
 - Auth: API key per aplikasi. **Identity gap**: app vendor/outsourced tidak punya akun LDAP/SIAD → key dikelola manual, rotasi terjadwal, scope per key
 - Deploy: Docker Compose di belakang nginx, CI via Jenkins/Drone atau Ansible-over-SSH
-- Stack usulan: NestJS + Redis (queue) + MariaDB (audit), konsisten dengan stack tim
+- Stack usulan: NestJS + Redis (queue) + **PostgreSQL** (audit), konsisten dengan stack tim
+
+### Topologi deployment (terkonfirmasi 2026-12-08)
+
+- **Satu VM saja.** App + Redis + worker berjalan di host yang sama.
+- **PostgreSQL memakai instance existing milik tim**, bukan DB baru di VM. Gateway hanya
+  memakai satu schema/database terpisah di instance itu.
+- Konsekuensi: DB tidak ikut mati kalau VM mati, tapi app dan Redis tetap satu titik.
 - Firewall: expose hanya port gateway; egress ke provider dibatasi per tujuan (DOCKER-USER)
 
 ### Konektivitas (terkonfirmasi 2026-12-08)

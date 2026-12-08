@@ -4,8 +4,8 @@
 |---|---|
 | Slug | `sms-smtp-gateway` |
 | Ukuran | M |
-| Fase sekarang | PM (revisi 2 selesai) |
-| Gate | **menunggu approve user** |
+| Fase sekarang | SA (berjalan) |
+| Gate | menunggu artefak SA |
 
 ## Fase
 
@@ -13,7 +13,7 @@
 |---|---|---|---|
 | Brief | `00-brief.md` | selesai | — |
 | PM | `01-one-pager.md`, `02-prd.md` | selesai (revisi 2) | **menunggu approve** |
-| SA | `03-arch.md`, `04-ddl.md`, `05-api-spec.md` | belum | — |
+| SA | `03-arch.md`, `04-ddl.md`, `05-api-spec.md` | berjalan | menunggu user |
 | Dev | `06-plan.md` | belum | — |
 | QA | `08-test-plan.md` | belum | — |
 | Sign-off | `10-signoff.md` | belum | — |
@@ -35,3 +35,4 @@ Item non-blocker yang dicek saat implementasi:
 - 2026-12-08: fase PM dijalankan
 - 2026-12-08: revisi PM setelah 7 pertanyaan dijawab. Perubahan: prioritas antrean OTP masuk MVP (US-16), volume dikoreksi jadi ~50 SMS/hari, SMTP relay jadi port 25 tanpa auth
 - 2026-12-08: revisi 2 — blocker jaringan ditutup (VM sudah proven konek ke 2 kanal). R9 & A11 ditutup. Gate PM bersih, siap approve
+- 2026-12-08: **gate PM di-approve user.** Fase SA dimulai. Constraint baru: 1 VM saja, PostgreSQL pakai instance existing tim

@@ -210,8 +210,6 @@ AC:
 | Deploy | Jenkins/Drone lokal atau Ansible via SSH/FTP, tanpa akses internet |
 | Ketergantungan eksternal | 1 provider SMS (API HTTP) + SMTP relay `relay.telkomsel.co.id` (`10.38.37.73:25`, tanpa auth) |
 
-## 7. Ketergantungan & pertanyaan terbuka
-
 ## 7. Ketergantungan (sudah terjawab 2026-12-08)
 
 | # | Pertanyaan | Jawaban |
@@ -256,14 +254,14 @@ Diurutkan kasar berdasarkan nilai/effort. Masuk backlog resmi setelah MVP live.
 | # | Item | Alasan ditunda |
 |---|---|---|
 | B1 | Webhook callback status ke client | Polling cukup untuk MVP |
-| B2 | Prioritas antrean (OTP high, notifikasi massal low) | Volume belum diketahui, 1 antrean cukup |
+| ~~B2~~ | ~~Prioritas antrean~~ **DIPINDAH KE MVP (US-16)** | User konfirmasi OTP harus didahulukan |
 | B3 | Attachment email | Kebutuhan belum ada; risiko ukuran/scan |
 | B4 | Bulk request (banyak tujuan per call) | Client bisa loop; hindari kompleksitas parsial-fail |
 | B5 | Provider SMS ke-2 + failover otomatis | Butuh data keandalan provider pertama |
 | B6 | UI web dashboard (DLQ, key, statistik) | CLI cukup untuk ≤ 10 app |
 | B7 | Portal self-service API key | Onboarding manual masih murah |
 | B8 | Template konten + versi + approval | Client kirim isi final di MVP |
-| B9 | Arsip audit ke ClickHouse + dashboard analitik | Retensi 90 hari cukup di MariaDB |
+| B9 | Arsip audit ke ClickHouse + dashboard analitik | Retensi 90 hari cukup di PostgreSQL |
 | B10 | SMS inbound | Outbound saja sesuai brief |
 | B11 | Multi-tenant billing & recharge kuota | Bukan kebutuhan internal saat ini |
 | B12 | Jadwal kirim (scheduled send) | Tidak diminta |
