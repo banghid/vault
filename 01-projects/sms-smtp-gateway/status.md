@@ -31,7 +31,7 @@ Item non-blocker yang dicek saat implementasi:
 
 | # | Keputusan | Rekomendasi SA |
 |---|---|---|
-| S1 | Reuse Redis existing atau container Redis kedua | **Container kedua** — `maxmemory-policy` level instance, tidak bisa per-pemakai. `allkeys-lru` bisa membuang item antrean |
+| ~~S1~~ | ~~Reuse Redis existing~~ **DIPUTUSKAN**: container Redis kedua | `fbb-redis` milik aplikasi lain, `maxmemory-policy` level instance |
 | S2 | Arsip agregat harian sebelum purge 90 hari | Butuh keputusan compliance |
 | S3 | Peppered hash untuk API key (`GW_KEY_PEPPER`) | Disetujui atau pakai SHA-256 biasa |
 | S4 | Grant schema `gw` di PostgreSQL existing | Butuh koordinasi tim DB |

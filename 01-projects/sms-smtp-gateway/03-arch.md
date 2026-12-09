@@ -209,7 +209,21 @@ loop:
 
 - Network: satu bridge `gw-net`. `api` & `worker` di `gw-net` + butuh egress ke `10.38.37.73:25` dan API provider SMS (host outbound, bukan port publish).
 - **Tidak ada port yang di-publish** kecuali 443/80 di nginx. Redis & api hanya reachable antar-container.
-- Redis: `--appendonly yes --appendfsync everysec --maxmemory 256mb --maxmemory-policy noeviction`. **`noeviction` wajib** — `allkeys-lru` bisa membuang item antrean.
+- Redis: **container sendiri, bukan reuse instance existing.** `--appendonly yes --appendfsync everysec --maxmemory 256mb --maxmemory-policy noeviction`. **`noeviction` wajib** — `allkeys-lru` bisa membuang item antrean.
+
+### 6.1 Redis terpisah — keputusan (2026-12-08)
+
+VM target sudah punya `fbb-redis`, milik aplikasi FBB. **Tidak dipakai.** Gateway menjalankan
+container `redis` sendiri di network `gw-net`.
+
+| Alasan | Detail |
+|---|---|
+| `maxmemory-policy` level instance | Tidak bisa diatur per-pemakai. FBB butuh `allkeys-lru`, gateway butuh `noeviction`. Satu instance tidak bisa dua-duanya |
+| Kepemilikan | `fbb-redis` milik aplikasi lain. Perubahan setelan di sana jadi risiko gateway yang tidak bisa dikendalikan |
+| Isolasi restart | Restart/upgrade Redis FBB tidak boleh menghentikan antrean OTP |
+| Biaya | ~10 MB RAM idle, limit 256 MB. Pada VM 4 GB, dapat diabaikan |
+
+Port tidak di-publish. `api` dan `worker` mencapai Redis lewat `gw-net` (hostname `redis:6379`).
 - Resource limit: `api` 0.5 CPU/512 MB, `worker` 0.5 CPU/512 MB, `redis` 0.5 CPU/256 MB, `nginx` 0.25 CPU/128 MB. Total ≈ 1.75 CPU / 1.4 GB → VM 2 vCPU/4 GB cukup.
 - Egress keluar: hanya `10.38.37.73:25` + endpoint provider SMS + `PGHOST:5432`. Semua lewat proxy korporat bila diwajibkan (`HTTP_PROXY` untuk adapter SMS).
 - Migrasi DB: job sekali jalan `docker compose run --rm api node dist/cli.js migrate` (SQL file berurutan, tabel `gw.schema_migrations`), dijalankan CI sebelum `up -d`. Tidak ada auto-migrate saat start (hindari 2 replika balapan).
