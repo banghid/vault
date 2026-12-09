@@ -97,7 +97,7 @@ Estimasi: Sprint 1 = API + auth + queue + provider adapter; Sprint 2 = idempoten
 | ~~R9: IP gateway tidak terdaftar di allowlist relay~~ **TERTUTUP**: VM sudah terbukti konek ke kedua kanal | — | — | Uji kirim 1 email sebagai smoke test, bukan blocker |
 | Identity gap: pemilik API key vendor tidak terikat identitas corp | T | Sedang (audit lemah) | Wajib isi nama PIC + unit di metadata key; review kuartalan |
 | Rate limit salah set → penolakan palsu saat puncak | S | Sedang | Mulai longgar (10 rps), ukur, baru ketatkan |
-| Air-gapped: dependency/library baru tidak tersedia di mirror lokal | S | Sedang (jadwal) | Pilih stack yang sudah ada di repo internal; cek mirror Sprint 0 |
+| Air-gapped + belum ada registry: dependency baru & image hanya bisa dibuat di mesin berinternet | S | Sedang (jadwal) | Pilih stack yang sudah ada; rilis via tar; build hanya di mesin build — pastikan aksesnya Sprint 0 |
 | Redis dipakai bersama beban lain → antrean tidak stabil | R | Tinggi (kehilangan pesan) | Instance/DB Redis terpisah untuk gateway |
 | Isi pesan sensitif (OTP) tersimpan penuh di audit log | S | Tinggi (compliance) | Redaksi isi OTP di audit, simpan hash/panjang saja |
 | Tidak ada monitoring konsumen DLQ → pesan mati tanpa ada yang tahu | T | Sedang | Endpoint health melaporkan jumlah DLQ; alarm > 10 |

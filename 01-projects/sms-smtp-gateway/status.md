@@ -36,6 +36,7 @@ Item non-blocker yang dicek saat implementasi:
 | ~~S2~~ | ~~Arsip agregat harian~~ **DIPUTUSKAN**: perlu arsip | Tabel `audit_daily` diisi job purge sebelum DELETE |
 | ~~S3~~ | ~~Pepper untuk hash API key~~ **DIPUTUSKAN**: pakai pepper (`GW_KEY_PEPPER`) | Hash = SHA-256(pepper ‖ key), pepper hanya di env, tidak di DB |
 | ~~S4~~ | ~~Grant schema `gw`~~ **DIPUTUSKAN**: user punya akses root, create DB + user khusus sendiri | User khusus grant hanya di schema `gw` |
+| ~~S5~~ | ~~Registry internal untuk image~~ **DIPUTUSKAN**: registry belum tersedia → build di mesin build, `docker save` `.tar.gz`, transfer, `docker load` + `TAG=<tag> docker compose up -d` | `pull_policy: never`, tag `<YYYYMMDD>-<git-sha>`, simpan 2 tar terakhir untuk rollback |
 
 ## Riwayat
 
@@ -47,3 +48,4 @@ Item non-blocker yang dicek saat implementasi:
 - 2026-12-08: fase SA selesai. 3 dokumen: arsitektur (351 L), DDL (354 L), API spec (409 L). Redis list + BLMPOP, bukan broker. Rekonsiliasi Postgres→Redis menutup celah pesan hilang
 - 2026-12-08: **gate SA di-approve user.** S1 Redis terpisah, S2 audit_daily wajib, S3 pepper dipakai, S4 user root siap create DB. Fase SA ditutup, lanjut Dev
 - 2026-12-08: fase Dev selesai (27 task, 2 sprint). **Keputusan user: coding tidak dilakukan oleh AI team**, dikerjakan manusia atau coding agent terpisah lalu direview. `08-test-plan.md` ditulis setelah kode ada, bukan dari plan saja
+- 2026-12-09: **revisi distribusi image.** Registry internal belum tersedia dari perusahaan → semua `registry.internal/*` diganti `docker save` `.tar.gz` → transfer → `docker load` + compose dengan env production. T-04, T-15, T-25 disesuaikan; §6.2 arch baru; jebakan `pull_policy: never` dicatat

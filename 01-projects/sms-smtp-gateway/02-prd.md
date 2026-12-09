@@ -207,7 +207,7 @@ AC:
 | Kehilangan pesan | 0 untuk request yang sudah dijawab 202 (dijaga DLQ + retry) |
 | Retensi audit | 90 hari operasional |
 | Keamanan | TLS internal, key disimpan sebagai hash, isi pesan diredaksi di log |
-| Deploy | Jenkins/Drone lokal atau Ansible via SSH/FTP, tanpa akses internet |
+| Deploy | Build image di mesin build, `docker save` .tar → transfer SSH/FTP → `docker load` + compose di VM. Tanpa registry internal, VM tanpa internet |
 | Ketergantungan eksternal | 1 provider SMS (API HTTP) + SMTP relay `relay.telkomsel.co.id` (`10.38.37.73:25`, tanpa auth) |
 
 ## 7. Ketergantungan (sudah terjawab 2026-12-08)
@@ -240,7 +240,7 @@ Sisa item yang dicek saat implementasi (bukan blocker gate):
 
 | Sprint | Isi | Keluaran |
 |---|---|---|
-| Sprint 0 (3–5 hari, gated design) | Konfirmasi A1–A8, desain disetujui, mirror dependency dicek | Scope freeze |
+| Sprint 0 (3–5 hari, gated design) | Konfirmasi A1–A8, desain disetujui, akses mesin build + registry npm dicek | Scope freeze |
 | Sprint 1 | US-01, US-02, US-03, US-06, US-10, US-09 | SMS & email terkirim end-to-end |
 | Sprint 2 | US-04, US-05, US-07, US-08, US-11, US-12, US-13 | Siap UAT |
 | UAT (1 minggu) | 1 aplikasi pilot, verifikasi 6 metrik sukses | Sign-off |

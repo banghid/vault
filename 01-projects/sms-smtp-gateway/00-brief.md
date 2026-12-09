@@ -59,7 +59,9 @@ Kredensial tersebar di banyak server, tidak ada satu titik audit siapa mengirim 
 - Environment: air-gapped / on-premise, **tanpa internet** di VM
 - Integrasi: provider SMS (vendor existing, TBD) + SMTP relay internal (TBD)
 - Auth: API key per aplikasi. **Identity gap**: app vendor/outsourced tidak punya akun LDAP/SIAD → key dikelola manual, rotasi terjadwal, scope per key
-- Deploy: Docker Compose di belakang nginx, CI via Jenkins/Drone atau Ansible-over-SSH
+- Deploy: Docker Compose di belakang nginx. **Tanpa registry internal** (belum tersedia dari
+  perusahaan): image dibangun di mesin build → `docker save` jadi satu `.tar.gz` → dikirim ke VM
+  (scp/FTP) → `docker load` → `TAG=<tag> docker compose up -d` dengan file env production di VM
 - Stack usulan: NestJS + Redis (queue) + **PostgreSQL** (audit), konsisten dengan stack tim
 
 ### Topologi deployment (terkonfirmasi 2026-12-08)

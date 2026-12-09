@@ -325,7 +325,7 @@ curl -sS https://gw.internal.telkomsel.co.id/health | jq '{status, dlq_count, qu
 
 ## 5. `GET /ready`
 
-Readiness: siap terima trafik atau tidak. Dipakai compose healthcheck, ansible deploy gate, dan load balancer.
+Readiness: siap terima trafik atau tidak. Dipakai compose healthcheck, gate script deploy, dan load balancer.
 
 | Kondisi | HTTP | Body |
 |---|---|---|
@@ -336,7 +336,7 @@ Readiness: siap terima trafik atau tidak. Dipakai compose healthcheck, ansible d
 - Tanpa auth. Tanpa detail koneksi.
 - Tidak memeriksa provider SMS/relay: provider down **tidak** boleh membuat gateway berhenti menerima pesan (pesan tetap diantrekan + retry).
 - Target < 500 ms; diimplementasikan dengan timeout 300 ms per dependensi (paralel, bukan berurutan).
-- `200` di sini adalah gate deploy: ansible menunggu `200` maks 60 dtk, gagal → rollback image.
+- `200` di sini adalah gate deploy: script deploy menunggu `200` maks 60 dtk, gagal → `docker load` tar rilis sebelumnya + `TAG=<tag-lama> docker compose up -d`.
 
 ### curl
 

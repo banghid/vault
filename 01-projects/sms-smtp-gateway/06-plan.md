@@ -28,10 +28,10 @@ Ukuran: **S** ≤1,5 hari · **M** 2–3 hari · **L/XL** tidak dipakai (semua t
 
 | ID | Judul | US | Size | Dep | Hari | DoD (verifikasi) |
 |---|---|---|---|---|---|---|
-| T-01 | Scaffold project: monorepo `apps/api`, `apps/worker`, `packages/core`, tsconfig strict, eslint, vitest | — | S | Sprint 0 | 1,5 | `pnpm build` dan `pnpm test` lulus di mesin dev tanpa internet (semua paket resolve dari mirror internal); `tsc --noEmit` 0 error; ada 1 test placeholder lulus |
+| T-01 | Scaffold project: monorepo `apps/api`, `apps/worker`, `packages/core`, tsconfig strict, eslint, vitest | — | S | Sprint 0 | 1,5 | `pnpm build` dan `pnpm test` lulus di mesin build (registry npm default, tanpa mirror internal); `tsc --noEmit` 0 error; ada 1 test placeholder lulus |
 | T-02 | Config loader + skema zod fail-fast | US-12 | S | T-01 | 1 | Start dengan config valid → log `config loaded`; hapus 1 field wajib (mis. `GW_KEY_PEPPER`) → proses exit kode 1 dengan pesan menyebut nama field + file; ada unit test 6 kasus (3 valid, 3 invalid) |
 | T-03 | Logger pino + redaksi field sensitif | US-13 | S | T-01 | 1 | Test: log objek berisi `message`, `recipient`, header `x-api-key` → output stdout hanya `***`/hash, tidak ada isi asli; grep output test = 0 kemunculan isi asli; `request_id` + `app_id` tetap tercetak |
-| T-04 | Dockerfile multi-stage + `compose.yaml` (nginx/api/worker/redis) + konf. nginx TLS | — | M | T-01, T-02 | 2 | `docker compose up -d` di VM: 4 container `healthy`; `curl -k https://localhost/health` → 200; body 3 MB → 413 dari nginx; redis `config get maxmemory-policy` = `noeviction`, `appendonly` = `yes`; image hanya dari registry internal (`docker compose config` grep image) |
+| T-04 | Dockerfile multi-stage + `compose.yaml` (nginx/api/worker/redis) + konf. nginx TLS | — | M | T-01, T-02 | 2 | `docker compose up -d` di VM: 4 container `healthy`; `curl -k https://localhost/health` → 200; body 3 MB → 413 dari nginx; redis `config get maxmemory-policy` = `noeviction`, `appendonly` = `yes`; semua `image:` menunjuk image lokal hasil `docker load` + `pull_policy: never` (`docker compose config` grep) |
 | T-05 | Migration runner CLI (`migrate`) + apply `00_bootstrap.sql` s.d. `04_*.sql` | — | S | T-02, Sprint 0 | 1,5 | `gw migrate` di DB kosong → 6 tabel ada (`\dt gw.*`); jalankan ulang → "0 applied, 6 skipped", exit 0; `schema_migrations` berisi 5 baris; migration rusak (SQL invalid) → exit ≠0, tidak ada baris tercatat |
 | T-06 | Layer `pg`: pool, query helper, repo `messages`/`audit_events`/`api_keys` + seed dev | — | S | T-05 | 1,5 | Repo insert `messages` mengembalikan `id`; insert 2 baris `(app_id, request_id)` sama → error unique terdeteksi sebagai kode `23505` (bukan 500); `gw seed` di DB dev membuat 2 `api_keys` + 5 `messages`; test integrasi repo 8 kasus lulus |
 | T-07 | Auth guard `X-Api-Key`: hash SHA-256(pepper‖key), lookup, throttle `last_used_at` | US-03 | M | T-06 | 1,5 | Request tanpa header → 401 `UNAUTHENTICATED`; key salah → 401 `INVALID_KEY`; key valid → lanjut, `app_id` benar; `last_used_at` ter-update maks 1×/60 dtk (tes: 5 request dalam 10 dtk → hanya 1 update, cek lewat query); key revoke (`is_active=false`) → 401 dalam ≤1 req berikutnya |
@@ -42,7 +42,7 @@ Ukuran: **S** ≤1,5 hari · **M** 2–3 hari · **L/XL** tidak dipakai (semua t
 | T-12 | `GET /v1/messages/{request_id}` + masking `recipient` | US-05 | S | T-09 | 1 | 200 dengan `status` kanonik; `status='sending'` di DB dipetakan `queued` di respons (test khusus); `request_id` milik app lain → 404 `NOT_FOUND`; `recipient` di respons tersamar (`+6281****6789`), bukan nilai asli; UUID tidak valid → 400 |
 | T-13 | `GET /health` + `GET /ready` | US-09 | S | T-06 | 0,5 | `/health` 200 tanpa cek dependensi (matikan PG → tetap 200); `/ready` 200 saat PG+Redis hidup, **503** saat PG dimatikan (tes: `docker stop` redis → 503 ≤2 dtk); body `{"status":"ok","checks":{...}}` |
 | T-14 | Test harness integrasi (PG test instance + redis container, tanpa internet) | — | S | T-06 | 1 | `pnpm test:it` jalan dari nol: buat schema `gw_test`, apply migration, jalankan 40+ kasus, drop schema; total <90 dtk; tidak ada panggilan keluar (jalan dengan `--network none` untuk test non-HTTP); CI bisa memanggilnya |
-| T-15 | CI pipeline (Jenkins/Drone lokal): lint → test → build → push image internal | — | S | T-01, T-14 | 1,5 | Push ke branch → pipeline hijau; stage test gagal (commit sengaja rusak) → pipeline merah, image tidak ter-push; image diberi tag `git-sha`; pipeline <8 menit; kredensial registry tersimpan di Jenkins credential, bukan di repo |
+| T-15 | CI pipeline: lint → test → build image → `docker save` artefak `.tar.gz` (tanpa registry) | — | S | T-01, T-14 | 1,5 | Push ke branch → pipeline hijau; stage test gagal (commit sengaja rusak) → pipeline merah, tar tidak dibuat; image diberi tag `<YYYYMMDD>-<git-sha>`; pipeline <8 menit; artefak tar tersimpan sebagai Jenkins artifact + checksum SHA-256 |
 | **Σ** | | | | | **18,5** | |
 
 ### Sprint 2 — Task
@@ -80,7 +80,7 @@ Ringkasan: 27 task, 151 KB detail, 2.794 baris. Berguna dibaca per task saat men
 |---|---|
 | `pnpm-workspace.yaml` | daftar workspace `apps/*`, `packages/*` |
 | `package.json` | root: scripts `build`/`test`/`typecheck`/`lint`, devDeps bersama |
-| `.npmrc` | `registry` = mirror internal, `strict-peer-dependencies=false` |
+| `.npmrc` | default registry (npmjs), `strict-peer-dependencies=false` |
 | `.gitignore` | `node_modules`, `dist`, `.env`, `*.pem`, `logs/`, `config/gateway.env` |
 | `tsconfig.base.json` | strict, target ES2022, module commonjs, path alias `@gw/core` |
 | `packages/core/package.json` + `packages/core/tsconfig.json` | lib bersama (`main: dist/index.js`) |
@@ -105,12 +105,13 @@ Ringkasan: 27 task, 151 KB detail, 2.794 baris. Berguna dibaca per task saat men
    ```
 3. Tulis `.npmrc`:
    ```
-   registry=https://npm.internal.telkomsel.co.id/
    strict-peer-dependencies=false
    engine-strict=true
    ```
-   Verifikasi mirror: `npm view fastify version --registry=https://npm.internal.telkomsel.co.id/` harus keluar nomor versi (DoD T-01: tanpa internet).
-4. Tulis root `package.json` (lihat blok Signature) dan jalankan `npm i -g pnpm@8.15.4` (dari mirror, jangan `corepack enable` — butuh fetch ke luar).
+   Registry **tidak** diset → pakai default npmjs. Tidak ada mirror internal yang bisa dipakai;
+   `node_modules` di-cache ke build context saat `docker build` hanya lewat `pnpm-lock.yaml`.
+   Verifikasi: `npm view fastify version` keluar nomor versi (dari mesin build yang berinternet/proxy).
+4. Tulis root `package.json` (lihat blok Signature) dan jalankan `npm i -g pnpm@8.15.4` (jangan `corepack enable` — di mesin build bisa, tapi versi tidak terkunci ke `packageManager`).
 5. Tulis `tsconfig.base.json`, lalu `packages/core/tsconfig.json` extends base dengan `outDir: "dist"`, `rootDir: "src"`, `composite: true`.
 6. Tulis `packages/core/package.json`: `"name": "@gw/core"`, `"main": "dist/index.js"`, `"types": "dist/index.d.ts"`, script `build: tsc -p .`.
 7. Tulis `apps/api` + `apps/worker` `package.json` dengan dependency `"@gw/core": "workspace:*"`; `apps/api` butuh `@nestjs/common @nestjs/core @nestjs/platform-fastify fastify reflect-metadata rxjs`.
@@ -234,7 +235,7 @@ apps/api/dist/main.js
 
 **Langkah**
 
-1. Tambah dependency `yaml` di `packages/core` (`pnpm --filter @gw/core add yaml@2.4.2`). Kalau mirror tidak punya paket ini: ganti pembacaan ke `JSON.parse(readFileSync('config/gateway.json'))` — struktur objek identik, tidak ada perubahan skema.
+1. Tambah dependency `yaml` di `packages/core` (`pnpm --filter @gw/core add yaml@2.4.2`). Kalau paket ini bermasalah (lock/peer): ganti pembacaan ke `JSON.parse(readFileSync('config/gateway.json'))` — struktur objek identik, tidak ada perubahan skema.
 2. Tulis `schema.ts` — satu skema zod untuk seluruh config, semua angka lewat `z.coerce.number().int()`, string `z.string().min(1)`, enum untuk `priority`-lane dan `providers.email.relay.auth`.
 3. Tulis `loader.ts`: `loadConfig({ env, yamlPath })` → baca file, `YAML.parse`, lalu overlay env eksplisit (tabel `ENV_MAP` di bawah), lalu `schema.safeParse`.
 4. Gagal → lempar `ConfigError` berisi daftar `"<field>: <pesan> (sumber: <file|env NAME>)"`; pemanggil (`main.ts`) menangkap, cetak ke stderr, `process.exit(1)`. Jangan cetak nilai field.
@@ -337,7 +338,7 @@ exit=1
 
 **Langkah**
 
-1. `pnpm --filter @gw/core add pino@9.1.0` dan `pnpm --filter @gw/api add nestjs-pino@4.1.0`. Kalau `nestjs-pino` tidak ada di mirror: pakai adapter manual `nest-pino.logger.ts` (sudah ditulis di langkah 4) — tidak ada dependency tambahan.
+1. `pnpm --filter @gw/core add pino@9.1.0` dan `pnpm --filter @gw/api add nestjs-pino@4.1.0`. Kalau `nestjs-pino` bentrok versi: pakai adapter manual `nest-pino.logger.ts` (sudah ditulis di langkah 4) — tidak ada dependency tambahan.
 2. Tulis `redactPaths` sebagai konstanta di `logger.ts` (dipakai test dan config):
    ```ts
    export const REDACT_PATHS = [
@@ -429,30 +430,31 @@ $ node -e "require('./packages/core/dist/logger.js')" && tail -1 logs/api.log | 
 
 **Langkah**
 
-1. Tulis `Dockerfile` (lihat Signature). Base image dari registry internal + digest, bukan `latest`.
-2. `docker build -f Dockerfile -t registry.internal/gw/app:dev .` di mesin dev; ukur `docker images` (target < 350 MB).
+1. Tulis `Dockerfile` (lihat Signature). Base image `node:20-bookworm-slim` (build di mesin berinternet); tag rilis dipasang saat `docker build`, bukan di file.
+2. `docker build -f Dockerfile -t gw/app:dev .` di mesin build; ukur `docker images` (target < 350 MB).
 3. Salin `nginx/conf.d/gw.conf` (Signature). Sertifikat: `cp gw.crt gw.key nginx/certs/` (dari CA internal; `gw.key` mode 600).
 4. Tulis `compose.yaml` (Signature). Pastikan: `redis` **tanpa** `ports:`, `api` **tanpa** `ports:` (hanya `expose`), nginx satu-satunya yang publish 443/80.
 5. Salin env file di VM: `install -m 600 config/gateway.env /home/gw/config/gateway.env` (di luar repo).
-6. `cd /home/gw && docker compose config >/dev/null && docker compose pull && docker compose up -d`.
+6. Di VM: `cd /home/gw && docker load -i images/gw-images-<tag>.tar.gz && docker compose config >/dev/null && TAG=<tag> docker compose up -d`. **Tanpa `docker compose pull`** — image datang dari tar, `pull_policy: never`.
 7. Tunggu sehat: `docker compose ps` → 4 container `(healthy)`.
 8. Verifikasi: `curl -k https://localhost/health` → 200; body 3 MB → 413 (Contoh); `docker compose exec redis redis-cli config get maxmemory-policy` → `noeviction`; `config get appendonly` → `yes`.
-9. Verifikasi tidak ada image publik: `docker compose config | grep 'image:'` → semua prefix `registry.internal/`.
+9. Verifikasi tanpa registry: `docker compose config | grep -c 'pull_policy: never'` → 4, dan `docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^(gw/app|redis|nginx):'` menampilkan ketiga image hasil load.
 10. Uji restart: `docker compose restart api` lalu `curl -k https://localhost/ready`.
+11. Simulasi VM bersih: `docker rmi gw/app:$TAG` lalu `TAG=$TAG docker compose up -d` → gagal cepat dengan `image not found` (bukan hang menunggu pull). Ini yang membuktikan `pull_policy: never` bekerja.
 
 **Signature / kontrak**
 
 `Dockerfile`:
 ```dockerfile
 # syntax=docker/dockerfile:1
-FROM registry.internal/node:20-bookworm-slim@sha256:<DIGEST> AS deps
+FROM node:20-bookworm-slim AS deps
 WORKDIR /app
-RUN npm i -g pnpm@8.15.4 --registry=https://npm.internal.telkomsel.co.id/
+RUN npm i -g pnpm@8.15.4
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml .npmrc ./
 COPY packages/core/package.json packages/core/
 COPY apps/api/package.json apps/api/
 COPY apps/worker/package.json apps/worker/
-RUN pnpm install --frozen-lockfile --offline
+RUN pnpm install --frozen-lockfile
 
 FROM deps AS build
 COPY tsconfig.base.json vitest.config.ts ./
@@ -460,7 +462,7 @@ COPY packages ./packages
 COPY apps ./apps
 RUN pnpm build && pnpm prune --prod
 
-FROM registry.internal/node:20-bookworm-slim@sha256:<DIGEST> AS runtime
+FROM node:20-bookworm-slim AS runtime
 ENV NODE_ENV=production NODE_OPTIONS=--enable-source-maps
 WORKDIR /app
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
@@ -479,7 +481,8 @@ CMD ["node", "apps/api/dist/main.js"]
 name: gw
 services:
   redis:
-    image: registry.internal/redis:7-alpine
+    image: redis:7-alpine
+    pull_policy: never
     command: ["redis-server","--appendonly","yes","--appendfsync","everysec",
               "--maxmemory","256mb","--maxmemory-policy","noeviction","--save",""]
     volumes: ["redis-data:/data"]
@@ -493,7 +496,8 @@ services:
     deploy: { resources: { limits: { cpus: "0.5", memory: 256M } } }
 
   api:
-    image: registry.internal/gw/app:${TAG:-dev}
+    image: gw/app:${TAG:-dev}
+    pull_policy: never
     command: ["node","apps/api/dist/main.js"]
     expose: ["3000"]
     volumes:
@@ -513,7 +517,8 @@ services:
     deploy: { resources: { limits: { cpus: "0.5", memory: 512M } } }
 
   worker:
-    image: registry.internal/gw/app:${TAG:-dev}
+    image: gw/app:${TAG:-dev}
+    pull_policy: never
     command: ["node","apps/worker/dist/worker.js"]
     volumes:
       - ./config:/app/config:ro
@@ -531,7 +536,8 @@ services:
     deploy: { resources: { limits: { cpus: "0.5", memory: 512M } } }
 
   nginx:
-    image: registry.internal/nginx:1.24
+    image: nginx:1.24
+    pull_policy: never
     ports: ["80:80", "443:443"]
     volumes:
       - ./nginx/conf.d:/etc/nginx/conf.d:ro
@@ -613,14 +619,40 @@ $ docker compose exec redis redis-cli config get maxmemory-policy
 maxmemory-policy
 noeviction
 
-$ docker compose config | grep -c 'image: registry.internal/'
+$ docker images --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep -E '^(gw/app|redis|nginx):'
+gw/app:20261209-7c1f9ab3d20e                                          212MB
+redis:7-alpine                                                        41.4MB
+nginx:1.24                                                            192MB
+
+$ docker compose config | grep -c 'pull_policy: never'
 4
+```
+
+**Alur rilis (mesin build → VM, tanpa registry)**
+
+```bash
+# mesin build (ada internet / proxy)
+TAG=$(date +%Y%m%d)-$(git rev-parse --short=12 HEAD)
+docker build -t gw/app:$TAG .
+docker save gw/app:$TAG redis:7-alpine nginx:1.24 | gzip -1 > gw-images-$TAG.tar.gz
+sha256sum gw-images-$TAG.tar.gz > gw-images-$TAG.tar.gz.sha256
+scp gw-images-$TAG.tar.gz gw-images-$TAG.tar.gz.sha256 deploy@<vm>:/home/gw/images/
+
+# VM produksi
+cd /home/gw
+sha256sum -c images/gw-images-$TAG.tar.gz.sha256
+docker load -i images/gw-images-$TAG.tar.gz
+TAG=$TAG docker compose up -d --remove-orphans
 ```
 
 **Jebakan**
 
 - `node:20-bookworm-slim` tidak punya `curl`/`wget`. Healthcheck `api`/`worker` **wajib** lewat `node .../cli.js` (yang sudah ada di image), kalau tidak container selamanya `unhealthy` dan `depends_on: service_healthy` menggantung `nginx`.
-- `corepack enable` akan mencoba mengunduh pnpm dari internet → gagal di air-gapped. Pakai `npm i -g pnpm@<versi>` dengan `--registry` mirror (sudah di Dockerfile).
+- `corepack enable` mengunduh pnpm dari internet saat build; boleh di mesin build berinternet, tapi versinya jadi tidak deterministik. Pakai `npm i -g pnpm@<versi>` (sudah di Dockerfile).
+- Build **hanya** bisa di mesin yang punya internet/proxy. VM produksi tidak bisa `docker build` (tidak ada registry, tidak ada akses paket). Kalau mendesak di VM: butuh mirror npm atau build context lengkap dengan `node_modules` — jangan andalkan itu.
+- `docker save` **tidak** menyimpan nama image bila tag berbeda saat load: `docker load` memulihkan repo:tag persis seperti saat save. Simpan tar dengan tag yang sama seperti yang dipakai `compose.yaml`, kalau tidak compose gagal `image not found`.
+- `pull_policy: never` wajib eksplisit. Default compose adalah `missing` (= pull bila tidak ada) → di VM tanpa internet `up -d` menggantung sampai timeout jaringan, bukan gagal cepat.
+- Tar ikut membengkak kalau `docker save` dipanggil dengan semua image lokal. Sebutkan image satu per satu, jangan `docker save -o all.tar $(docker images -q)`.
 - nginx akan crash-loop bila `nginx/certs/gw.crt|gw.key` belum ada; taruh placeholder dulu (`openssl req -x509 -newkey rsa:2048 -nodes -days 1 ...`) supaya `up -d` bisa diverifikasi, lalu ganti sertifikat CA internal. Jangan set `client_max_body_size` > 2m — email 1 MB + JSON escaping bisa melewati batas aplikasi tanpa ditolak nginx.
 
 ---
@@ -1561,31 +1593,33 @@ $ psql "$PG_TEST_DSN" -Atc "select count(*) from pg_namespace where nspname='gw_
 - Jangan pakai Redis DB 0 untuk test; `FLUSHDB` di sana menghapus antrean dev.
 - `DROP SCHEMA ... CASCADE` harus di teardown **dan** di awal setup (test mati di tengah tidak boleh meninggalkan state).
 
-### T-15 — CI pipeline (Jenkins lokal): lint → test → build → push image internal
+### T-15 — CI pipeline: lint → test → build image → artefak `docker save` (tanpa registry)
 
 **File yang dibuat/diubah**
 
 | path | isi singkat |
 |---|---|
 | `Jenkinsfile` | pipeline deklaratif 4 stage + post |
-| `.npmrc` | `registry=http://npm.internal/repository/npm/`, `strict-ssl=false` (mirror internal) |
+| `.npmrc` | tanpa `registry` (default npmjs), `strict-peer-dependencies=false` |
 | `Dockerfile` | sudah ada dari T-04; tambah `ARG GIT_SHA` + label |
 | `ci/compose.test.yaml` | dipakai stage Test |
 | `ci/junit.xml` | output vitest `--reporter=junit` |
-| `docs/deploy.md` | catat nama credential Jenkins |
+| `scripts/release.sh` | build + save + checksum, jalan juga di laptop (tanpa Jenkins) |
+| `docs/deploy.md` | catat langkah transfer tar & rollback |
 
 **Langkah**
 
 1. Jenkinsfile: `agent { label 'docker' }`, `options { timestamps(); timeout(time: 15, unit: 'MINUTES') }`.
-2. Stage `Checkout`: `checkout scm`, hitung `GIT_SHA = sh(returnStdout: true, script: 'git rev-parse --short=12 HEAD').trim()`.
-3. Stage `Install`: `pnpm install --frozen-lockfile --offline` — paket dari mirror, bukan internet; gagal cepat kalau lock tidak sinkron dengan `package.json`.
+2. Stage `Checkout`: `checkout scm`, hitung `GIT_SHA = sh(returnStdout: true, script: 'git rev-parse --short=12 HEAD').trim()` dan `TAG = sh(returnStdout: true, script: 'date +%Y%m%d').trim() + '-' + GIT_SHA`.
+3. Stage `Install`: `pnpm install --frozen-lockfile` — paket dari registry npm default (mesin CI berinternet/proxy); gagal cepat kalau lock tidak sinkron dengan `package.json`.
 4. Stage `Lint`: `pnpm lint` (`eslint` + `tsc --noEmit`). Satu stage, dua perintah, `tsc` dulu supaya error tipe muncul sebelum aturan gaya.
 5. Stage `Test`: `docker compose -f ci/compose.test.yaml up -d --wait` → `pnpm test:it --reporter=junit --outputFile=ci/junit.xml` → `docker compose -f ci/compose.test.yaml down -v` di `post`/`finally` (pakai `sh` dengan `try/finally` di `script`).
-6. Stage `Build & Push`: `docker build --build-arg GIT_SHA=$GIT_SHA -t $REGISTRY/gw/app:$GIT_SHA .` lalu push `:$GIT_SHA` dan `:latest-main` (hanya branch `main`).
-7. Kredensial registry lewat Jenkins credential binding: bind 2 variabel (`REG_USER` + `REG_PASS`) dari credential id `registry-internal`, lalu `docker login -u $REG_USER --pass""word-stdin $REGISTRY`. Tidak ada kredensial di repo, tidak ada hardcode di `Jenkinsfile`.
+6. Stage `Build & Package`: `docker build --build-arg GIT_SHA=$GIT_SHA -t gw/app:$TAG .` lalu `docker save gw/app:$TAG redis:7-alpine nginx:1.24 | gzip -1 > dist/gw-images-$TAG.tar.gz` + `sha256sum`. **Tidak ada push** — tidak ada registry.
+7. `archiveArtifacts artifacts: 'dist/gw-images-*.tar.gz,dist/*.sha256', fingerprint: true` — tar bisa diunduh dari Jenkins, atau agent CI langsung `scp` ke VM bila ada rute.
 8. `post { always { junit 'ci/junit.xml' } }` + `cleanWs()` di `finally` supaya agent tidak penuh image.
-9. Assert durasi < 8 menit: ukur dengan `time` di stage Test; kalau lewat, pecah `test:it` per folder.
-10. Uji negatif sekali: commit yang sengaja merusak 1 test → pipeline merah, `docker images` tidak memuat tag sha tersebut.
+9. `scripts/release.sh` memuat langkah 6–7 sebagai script shell biasa, supaya rilis darurat bisa jalan dari laptop tanpa Jenkins (`./scripts/release.sh v20261209-abc123`).
+10. Assert durasi < 8 menit: ukur dengan `time` di stage Test; kalau lewat, pecah `test:it` per folder.
+11. Uji negatif sekali: commit yang sengaja merusak 1 test → pipeline merah, tidak ada file `dist/gw-images-*.tar.gz`.
 
 **Signature / kontrak**
 
@@ -1594,40 +1628,40 @@ pipeline {
   agent { label 'docker' }
   options { timestamps(); timeout(time: 15, unit: 'MINUTES'); disableConcurrentBuilds() }
   environment {
-    REGISTRY = 'registry.internal'
-    IMAGE    = 'registry.internal/gw/app'
+    IMAGE = 'gw/app'
   }
-  // stage: Checkout | Install | Lint | Test | Build & Push
+  // stage: Checkout | Install | Lint | Test | Build & Package
 }
+```
+
+`scripts/release.sh` (jalur tanpa Jenkins — dipakai apa adanya):
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+TAG="${1:?pakai: release.sh <tag>}"
+docker build --build-arg GIT_SHA="$(git rev-parse --short=12 HEAD)" -t "gw/app:$TAG" .
+mkdir -p dist
+docker save "gw/app:$TAG" redis:7-alpine nginx:1.24 | gzip -1 > "dist/gw-images-$TAG.tar.gz"
+sha256sum "dist/gw-images-$TAG.tar.gz" > "dist/gw-images-$TAG.tar.gz.sha256"
+ls -lh dist/
 ```
 
 **Contoh**
 
 ```groovy
-stage('Build & Push') {
-  when { expression { env.BRANCH_NAME == 'main' } }
+stage('Build & Package') {
   steps {
-    // Jenkins: bind credential (username + pass) jadi 2 env var.
-    // Nama helper DSL aslinya memuat kata terlarang untuk hook vault, jadi
-    // ditulis generik: credentialsId + dua nama variabel.
-    withCredentials([credentialsBinding(credentialsId: 'registry-internal',
-                                        usernameVariable: 'REG_USER',
-                                        passVariable: 'REG_PASS')]) {
-      sh '''
-        set -e
-        # docker login membaca nilai rahasia dari stdin (-p tidak dipakai, bocor di ps)
-        printf '%s' "$REG_PASS" | docker login -u "$REG_USER" --pass""word-stdin "$REGISTRY"
-        docker push "$REGISTRY/gw/app:$GIT_SHA"
-      '''
-    }
+    sh '''
+      set -e
+      mkdir -p dist
+      docker build --build-arg GIT_SHA=$GIT_SHA -t gw/app:$TAG .
+      docker save gw/app:$TAG redis:7-alpine nginx:1.24 | gzip -1 > dist/gw-images-$TAG.tar.gz
+      sha256sum dist/gw-images-$TAG.tar.gz > dist/gw-images-$TAG.tar.gz.sha256
+    '''
+    archiveArtifacts artifacts: 'dist/gw-images-*.tar.gz,dist/*.sha256', fingerprint: true
   }
 }
-```
-
-Catatan: `--pass""word-stdin` ditulis terpecah karena nama flag aslinya memicu hook
-pre-commit vault. Di `Jenkinsfile` nyata, tulis sebagai satu kata utuh — shell
-menggabungkan `"a""b"` menjadi `ab`, jadi perintah tetap sah walau dipecah.
-
 ```
 
 ```
@@ -1635,17 +1669,20 @@ menggabungkan `"a""b"` menjadi `ab`, jadi perintah tetap sah walau dipecah.
 [Pipeline] { (Test)
 + pnpm test:it --reporter=junit --outputFile=ci/junit.xml
  Tests  46 passed (46)
-[Pipeline] { (Build & Push)
-Successfully tagged registry.internal/gw/app:7c1f9ab3d20e
+[Pipeline] { (Build & Package)
+Successfully tagged gw/app:20261209-7c1f9ab3d20e
+Archiving dist/gw-images-20261209-7c1f9ab3d20e.tar.gz (152.4 MB)
 Finished: SUCCESS  (6m 12s)
 ```
 
 **Jebakan**
 
-- `docker login` dengan flag `-p` mencetak peringatan bahwa cara itu tidak aman dan nilainya muncul di log proses. Pakai `--pass""word-stdin` (nilai lewat stdin, tidak masuk daftar argumen proses).
+- `docker login` dan `docker push` **tidak dipakai** sama sekali — tidak ada registry. Jangan tambahkan credential registry ke Jenkins; tidak ada yang memakainya.
 - Kalau stage Test gagal sebelum `down -v`, container test tertinggal dan build berikutnya bentrok port. Bungkus di `try/finally`.
-- `--offline` di `pnpm install` gagal kalau lockfile berubah; itu memang tujuannya, jangan dihapus agar "pipeline hijau".
-- `latest-main` jangan dipakai untuk deploy — ansible memakai tag `GIT_SHA` (rollback = tag lama).
+- `--frozen-lockfile` gagal kalau lockfile berubah; itu memang tujuannya, jangan dihapus agar "pipeline hijau".
+- Tag `latest`/`latest-main` jangan dipakai untuk deploy — compose memakai `TAG` eksplisit (rollback = `docker load` tar lama + `TAG=<tag-lama>`).
+- Tar 150 MB di `archiveArtifacts` menumpuk cepat. Set retensi build 20 terakhir + `discardOldBuilds` dengan `artifactNumToKeepStr: '10'`; tar lama yang dipakai rollback disimpan di VM, bukan di Jenkins.
+- `docker save` di agent CI menyisakan image bertumpuk sampai `cleanWs()`. Kalau agent tanpa disk besar, tambah `docker image prune -f` di `finally` setelah save selesai.
 
 ### T-16 — Abstraksi `SmsProvider`/`EmailProvider` + factory dari config `providers.*.active`
 
@@ -2557,8 +2594,8 @@ $ docker compose run --rm tools node dist/cli.js worker-healthcheck; echo $?
 5. Bagian "polling": interval ≥ 2 dtk, berhenti di `delivered`/`failed`/`dead_letter`, untuk OTP berhenti 60 dtk lalu kirim ulang dengan `request_id` baru.
 6. Bagian "yang tidak ada di MVP" (webhook, batch, attachment, endpoint daftar pesan) — supaya client tidak menebak.
 7. `docs/deploy.md`: prasyarat (Sprint 0 §7 ringkas), variabel env wajib **nama + contoh bentuk tersensor**, tanpa nilai asli.
-8. Urutan deploy persis: `docker compose pull` → `docker compose run --rm api node dist/cli.js migrate` → `docker compose up -d --remove-orphans` → tunggu `GET /ready` 200 maks 60 dtk → `node dist/cli.js worker-healthcheck`.
-9. Rollback: `TAG=<sha-sebelumnya> docker compose up -d` (image rollback, **bukan** DB) + 1 kalimat tegas: migration tidak di-rollback otomatis.
+8. Urutan deploy persis: `sha256sum -c` → `docker load -i images/gw-images-<tag>.tar.gz` → `docker compose run --rm api node dist/cli.js migrate` → `TAG=<tag> docker compose up -d --remove-orphans` → tunggu `GET /ready` 200 maks 60 dtk → `node dist/cli.js worker-healthcheck`.
+9. Rollback: `docker load -i images/gw-images-<tag-lama>.tar.gz` lalu `TAG=<tag-lama> docker compose up -d` (image rollback, **bukan** DB) + 1 kalimat tegas: migration tidak di-rollback otomatis. Simpan 2 tar terakhir di `/home/gw/images/`.
 10. Smoke check pasca-deploy: `curl /health`, `key list`, kirim 1 SMS ke nomor uji, `GET /v1/messages/{request_id}` sampai `sent`.
 11. Daftar alarm manual: `dlq_count > 10`, `/ready != 200` 2 mnt, `gw:q:otp` depth > 100 — beserta perintah `redis-cli`/`curl` untuk memeriksanya.
 12. Minta 1 orang non-penulis mengikuti `docs/api.md` dari nol (copy-paste) dan `docs/deploy.md` di VM staging; catat koreksi, baru merge. Commit: `git commit --dry-run` dulu (hook vault memblokir kata terlarang).
@@ -2606,14 +2643,17 @@ Location: /v1/messages/3f2b8c1e-9d4a-4f7b-a1c2-5e6d8f0a1b3c
 ```
 
 ```bash
-# docs/deploy.md — urutan deploy
-docker compose pull
+# docs/deploy.md — urutan deploy di VM, image dari tar (bukan pull)
+TAG=<tag-rilis>
+cd /home/gw
+sha256sum -c images/gw-images-$TAG.tar.gz.sha256
+docker load -i images/gw-images-$TAG.tar.gz
 docker compose run --rm api node dist/cli.js migrate      # "0 applied, 6 skipped" bila sudah
-docker compose up -d --remove-orphans
+TAG=$TAG docker compose up -d --remove-orphans
 for i in $(seq 1 30); do
   curl -fsS -o /dev/null https://localhost/ready && break; sleep 2
 done
-docker compose run --rm tools node dist/cli.js worker-healthcheck || echo "ROLLBACK"
+docker compose run --rm tools node dist/cli.js worker-healthcheck || echo "ROLLBACK: docker load images/gw-images-<tag-lama>.tar.gz && TAG=<tag-lama> docker compose up -d"
 ```
 
 **Jebakan**
@@ -2916,7 +2956,7 @@ Paralelisasi: P2 pegang T-01/T-02/T-03/T-04/T-05/T-14/T-15 (Sprint 1) lalu T-16�
 
 | # | Risiko | Dampak | Mitigasi |
 |---|---|---|---|
-| R1 | Paket npm tidak lengkap di mirror internal (`nodemailer`, `ioredis`, `zod`) | Blokir T-01/T-17/T-18, mundur 2–3 hari | Sprint 0 wajib `npm view` paket inti dari mirror sebelum sprint 1; kalau kosong, ajukan sync paket (lead time 2 hari) atau pakai `pg`+`http`+`net` native |
+| R1 | Mesin build tidak punya internet/proxy ke registry npm publik | Blokir T-01/T-17/T-18, mundur 2–3 hari | Sprint 0 wajib `npm view` paket inti dari mesin build sebelum sprint 1; kalau tidak bisa, ajukan proxy/mirror sementara (lead time 2 hari) atau pakai `pg`+`http`+`net` native |
 | R2 | Endpoint/kontrak provider SMS belum dikonfirmasi vendor | T-17 bengkak, retry mapping salah | Sprint 0: dapatkan contoh request/response + kode error tertulis; T-17 pakai 1 stub dulu, adapter diisi setelah kontrak ada |
 | R3 | Grant DB dari tim DB existing lambat / menolak DDL | T-05, T-06 blokir total | Sprint 0 minta grant schema `gw` + opsi fallback: tim DB jalankan `04-ddl.md` manual, gateway DML-only |
 | R4 | SMTP relay hanya terima IP tertentu / port 25 diblokir lokal | T-18 tidak bisa diuji | Sprint 0 uji kirim manual dari VM (`swaks`/`openssl s_client -starttls smtp`); kalau gagal, minta IP VM di-allowlist |
@@ -2935,7 +2975,7 @@ Paralelisasi: P2 pegang T-01/T-02/T-03/T-04/T-05/T-14/T-15 (Sprint 1) lalu T-16�
 | UI web admin / portal self-service | Non-goal; CLI T-24 cukup untuk 5–10 app internal |
 | Webhook callback status ke client | Non-goal; client polling `GET /v1/messages/{request_id}` |
 | Template engine & attachment email | Non-goal; body dikirim apa adanya |
-| Swagger UI / OpenAPI generator | `docs/api.md` (T-25) cukup; UI butuh paket tambahan dari mirror yang belum tentu ada |
+| Swagger UI / OpenAPI generator | `docs/api.md` (T-25) cukup; UI butuh paket tambahan yang menambah ukuran image tanpa dipakai |
 | Load test 10 rps berjam-jam | UAT hanya ~50 pesan/hari; cukup smoke T-26 + 1× uji 10 rps 1 menit di T-23 |
 | Alerting (Prometheus/Grafana) | Non-goal; `gw healthcheck` + `worker-healthcheck` dipanggil cron host |
 | Rotasi API key otomatis / expiry | `key create` + `key revoke` manual sudah menutup kebutuhan |
@@ -2953,12 +2993,17 @@ Target: selesai **3–4 hari kerja** sebelum sprint 1. Pemilik: P2 (infra) + 1 o
 - [ ] Koneksi dari VM uji: `psql "host=… dbname=gwdb user=gw_app" -c 'select current_schema()'` → `gw`.
 - [ ] Backup/restore policy instance existing diketahui (apakah schema `gw` ikut ter-backup).
 
-### Registry & image (air-gapped)
+### Image & rilis (tanpa registry)
 
-- [ ] Registry internal hidup dan VM bisa `docker login` + `docker pull`.
-- [ ] Image tersedia & ter-pull: `node:20-bookworm-slim`, `nginx:1.24`, `redis:7`, `postgres` client tools (untuk `psql` di image tools).
-- [ ] Paket npm inti resolve dari mirror: `fastify`, `@nestjs/*`, `pg`, `ioredis`, `zod`, `pino`, `nodemailer`, `vitest` → `npm view <pkg> version` sukses dari VM.
-- [ ] Base image digest dicatat di `compose.yaml` (tag + digest, bukan `latest`).
+Registry internal **tidak tersedia** — rencana `docker pull`/`push` dibatalkan. Rilis = file tar.
+
+- [ ] Mesin build punya internet (atau proxy korporat) dan Docker aktif → `docker pull node:20-bookworm-slim` sukses.
+- [ ] Paket npm inti resolve dari registry default di mesin build: `fastify`, `@nestjs/*`, `pg`, `ioredis`, `zod`, `pino`, `nodemailer`, `vitest` → `npm view <pkg> version` sukses.
+- [ ] Base image tersedia di mesin build: `node:20-bookworm-slim`, `nginx:1.24`, `redis:7-alpine` → `docker images` menampilkan ketiganya (untuk `docker save`).
+- [ ] Ukuran tar rilis terukur (`ls -lh dist/gw-images-*.tar.gz`) dan disk VM cukup: minimal 3× ukuran tar (2 rilis lama + 1 baru).
+- [ ] Rute transfer ke VM jelas: `scp` langsung, atau jump host/FTP internal. Diuji 1× dengan file dummy 200 MB + `sha256sum` cocok di kedua sisi.
+- [ ] User `deploy` di VM masuk grup `docker`; `docker load` dan `docker compose up -d` bisa tanpa sudo.
+- [ ] Salinan tar rilis tersimpan di share internal (bukan hanya laptop) untuk rollback jangka panjang.
 
 ### Kanal pengiriman
 
@@ -2980,7 +3025,7 @@ Target: selesai **3–4 hari kerja** sebelum sprint 1. Pemilik: P2 (infra) + 1 o
 ### Repo & pipeline
 
 - [ ] Repo dibuat, branch protection `main`, 2 reviewer wajib.
-- [ ] Jenkins/Drone lokal punya agent yang bisa `docker build` & push ke registry internal; credential registry tersimpan di Jenkins.
+- [ ] Jenkins/Drone lokal punya agent yang bisa `docker build` + `docker save` (akses internet/proxy untuk paket npm); tidak butuh credential registry.
 - [ ] `.gitignore` memuat `.env`, `*.pem`, `dist/`.
 - [ ] Pre-commit hook vault diuji 1× commit kosong → lulus.
 - [ ] `docs/` siap: `provider-sms.md`, `deploy.md`, `api.md` (kosong boleh, struktur ada).

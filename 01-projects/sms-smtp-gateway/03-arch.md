@@ -12,11 +12,11 @@
 
 | # | Constraint | Konsekuensi arsitektur |
 |---|---|---|
-| K1 | Air-gapped, VM tanpa internet | Semua image & paket dari registry/mirror internal; tidak ada CDN, tidak ada panggilan keluar selain 2 kanal |
+| K1 | Air-gapped: VM tanpa internet **dan belum ada registry internal** | Image dibangun di mesin build (berinternet), dipaket `docker save` → `.tar.gz`, di-`docker load` di VM. Tidak ada `docker pull` di VM, tidak ada CDN, panggilan keluar hanya 2 kanal |
 | K2 | **Hanya 1 VM** | Tidak ada HA. Semua komponen satu host → SPOF diterima + mitigasi murah (lihat §11) |
 | K3 | PostgreSQL milik tim lain | Tidak install Postgres. Gateway konek keluar ke host DB existing, satu schema `gw`, migration dijalankan dengan user yang diberi grant schema itu saja |
 | K4 | Stack tim: NestJS/FastAPI/Node/SvelteKit/Next/Redis | Pilih yang sudah dikuasai → NestJS + TypeScript |
-| K5 | Deploy: Compose + nginx, CI Jenkins/Drone lokal atau Ansible over SSH | Artefak = image + `compose.yaml` + file config; tidak butuh orchestrator |
+| K5 | Deploy: Compose + nginx, rilis berupa file image tar | Artefak = 1 file `gw-images-<tag>.tar.gz` + `compose.yaml` + `config/`; tidak butuh registry, tidak butuh orchestrator |
 | K6 | Volume ~50 SMS/hari, desain 10 req/detik | Antrean ringan. Redis list cukup; broker pesan berat = over-engineering |
 | K7 | Retensi audit 90 hari | Butuh job purge, bukan partisi (lihat `04-ddl.md`) |
 | K8 | Identity gap (vendor tanpa akun corp) | Auth = API key per app, bukan SSO/LDAP di jalur request |
@@ -202,10 +202,10 @@ loop:
 
 | Service | Image | Port | Volume | Healthcheck | Restart |
 |---|---|---|---|---|---|
-| `nginx` | `registry.internal/nginx:1.24` | `443:443`, `80:80` | `./nginx/conf.d:/etc/nginx/conf.d:ro`, `./logs/nginx:/var/log/nginx` | `wget -qO- http://localhost/healthz` | `unless-stopped` |
-| `api` | `registry.internal/gw/app:${TAG}` | `3000` (internal saja) | `./config:/app/config:ro`, `./logs:/app/logs` | `node dist/cli.js healthcheck` (GET /health, exit 1) | `unless-stopped` |
+| `nginx` | `nginx:1.24` (di-load dari tar rilis) | `443:443`, `80:80` | `./nginx/conf.d:/etc/nginx/conf.d:ro`, `./logs/nginx:/var/log/nginx` | `wget -qO- http://localhost/healthz` | `unless-stopped` |
+| `api` | `gw/app:${TAG}` (di-load dari tar rilis) | `3000` (internal saja) | `./config:/app/config:ro`, `./logs:/app/logs` | `node dist/cli.js healthcheck` (GET /health, exit 1) | `unless-stopped` |
 | `worker` | sama (`command: node dist/worker.js`) | — | idem | `node dist/cli.js worker-healthcheck` (cek heartbeat sendiri di Redis) | `unless-stopped` |
-| `redis` | `registry.internal/redis:7-alpine` | `6379` (internal saja) | `redis-data:/data` | `redis-cli ping` | `unless-stopped` |
+| `redis` | `redis:7-alpine` (di-load dari tar rilis) | `6379` (internal saja) | `redis-data:/data` | `redis-cli ping` | `unless-stopped` |
 
 - Network: satu bridge `gw-net`. `api` & `worker` di `gw-net` + butuh egress ke `10.38.37.73:25` dan API provider SMS (host outbound, bukan port publish).
 - **Tidak ada port yang di-publish** kecuali 443/80 di nginx. Redis & api hanya reachable antar-container.
@@ -227,7 +227,33 @@ Port tidak di-publish. `api` dan `worker` mencapai Redis lewat `gw-net` (hostnam
 - Resource limit: `api` 0.5 CPU/512 MB, `worker` 0.5 CPU/512 MB, `redis` 0.5 CPU/256 MB, `nginx` 0.25 CPU/128 MB. Total ≈ 1.75 CPU / 1.4 GB → VM 2 vCPU/4 GB cukup.
 - Egress keluar: hanya `10.38.37.73:25` + endpoint provider SMS + `PGHOST:5432`. Semua lewat proxy korporat bila diwajibkan (`HTTP_PROXY` untuk adapter SMS).
 - Migrasi DB: job sekali jalan `docker compose run --rm api node dist/cli.js migrate` (SQL file berurutan, tabel `gw.schema_migrations`), dijalankan CI sebelum `up -d`. Tidak ada auto-migrate saat start (hindari 2 replika balapan).
-- Deploy: CI build → push ke registry internal → `ansible-playbook deploy.yml` (SSH): `docker compose pull && docker compose up -d --remove-orphans`, lalu tunggu `/ready` 200 maks 60 dtk; gagal → `docker compose up -d` dengan tag sebelumnya (rollback image, bukan DB).
+- Deploy (tanpa registry, lihat §6.2): mesin build `docker build` → `docker save | gzip` → `scp` ke
+  `/home/gw/images/` → VM `docker load` + `TAG=<tag> docker compose up -d --remove-orphans`, lalu
+  tunggu `/ready` 200 maks 60 dtk; gagal → `docker load` tar rilis sebelumnya + `TAG=<tag-lama>
+  docker compose up -d` (rollback image, bukan DB).
+
+### 6.2 Distribusi image tanpa registry (keputusan 2026-12-09)
+
+Registry internal **belum tersedia dari perusahaan**. Image dipaket sebagai file, bukan di-push.
+Build di mesin yang punya internet; VM produksi tidak pernah menarik image dari mana pun.
+
+| # | Langkah | Dijalankan di | Perintah |
+|---|---|---|---|
+| 1 | Build | mesin build | `docker build -t gw/app:$TAG .` |
+| 2 | Paket | mesin build | `docker save gw/app:$TAG redis:7-alpine nginx:1.24 \| gzip -1 > gw-images-$TAG.tar.gz` |
+| 3 | Kirim | mesin build | `scp gw-images-$TAG.tar.gz deploy@<vm>:/home/gw/images/` |
+| 4 | Muat | VM | `docker load -i /home/gw/images/gw-images-$TAG.tar.gz` |
+| 5 | Jalankan | VM | `TAG=$TAG docker compose up -d --remove-orphans` |
+
+- Tag rilis = `<YYYYMMDD>-<git-sha-12>`, **bukan** `latest`/`dev`. Rollback = `docker load` tar rilis
+  sebelumnya + `TAG=<tag-lama> docker compose up -d`; simpan 2 tar terakhir di VM.
+- `compose.yaml` memakai `pull_policy: never` di tiap service → compose tidak pernah mencoba pull.
+  Kalau image belum di-load, gagal cepat dengan pesan jelas, bukan menggantung menunggu timeout.
+- Base image build (`node:20-bookworm-slim`) tidak perlu masuk tar; hanya dipakai saat build.
+  Isi tar: `gw/app:$TAG`, `redis:7-alpine`, `nginx:1.24`. Ukuran ≈ 150 MB gzip.
+- Konsekuensi diterima: rilis butuh langkah transfer semi-otomatis, tidak ada `compose pull`, build
+  hanya bisa di mesin berinternet. Kalau registry internal tersedia nanti: ubah prefix `image:` +
+  tambah stage push di pipeline; tidak ada perubahan kode aplikasi.
 
 ## 7. Konfigurasi
 
@@ -353,7 +379,7 @@ Volume nyata **~50 SMS/hari** (± 2 pesan/jam). Setiap komponen di bawah menamba
 | **Multi-provider failover** | Non-goal MVP. Abstraksi adapter disiapkan (US-10) supaya penambahan provider = config, bukan refactor |
 | **LDAP di jalur request** | Menambah dependency ke DC pada setiap kirim; vendor tak punya akun. API key per app lebih tepat |
 | **ORM auto-migrate saat start** | 2 container bisa balapan; migration eksplisit via CLI job di CI |
-| **Sidecar/agent monitoring (Datadog dll)** | Tidak ada internet, tidak ada agen di mirror |
+| **Sidecar/agent monitoring (Datadog dll)** | Tidak ada internet, tidak ada agen yang bisa dipasang |
 
 **Ambang untuk berubah** (tulis di sini supaya keputusan bisa ditinjau ulang dengan angka):
 
