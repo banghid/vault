@@ -32,9 +32,9 @@ Item non-blocker yang dicek saat implementasi:
 | # | Keputusan | Rekomendasi SA |
 |---|---|---|
 | ~~S1~~ | ~~Reuse Redis existing~~ **DIPUTUSKAN**: container Redis kedua | `fbb-redis` milik aplikasi lain, `maxmemory-policy` level instance |
-| S2 | Arsip agregat harian sebelum purge 90 hari | Butuh keputusan compliance |
-| S3 | Peppered hash untuk API key (`GW_KEY_PEPPER`) | Disetujui atau pakai SHA-256 biasa |
-| S4 | Grant schema `gw` di PostgreSQL existing | Butuh koordinasi tim DB |
+| ~~S2~~ | ~~Arsip agregat harian~~ **DIPUTUSKAN**: perlu arsip | Tabel `audit_daily` diisi job purge sebelum DELETE |
+| S3 | Pepper untuk hash API key (`GW_KEY_PEPPER`) | Menunggu jawaban user |
+| ~~S4~~ | ~~Grant schema `gw`~~ **DIPUTUSKAN**: user punya akses root, create DB + user khusus sendiri | User khusus grant hanya di schema `gw` |
 
 ## Riwayat
 

@@ -312,7 +312,66 @@ VACUUM (ANALYZE) audit_events;
 | Jam | 02:00 lokal | Di luar jam kerja; bisa diubah di config |
 | `VACUUM` | wajib setelah purge | Tanpa vacuum, bloat menumpuk (DELETE tidak mengembalikan ruang ke OS, hanya ke halaman beku) |
 | `autovacuum` | biarkan default | Tabel kecil; jangan naikkan `vacuum_cost_limit` di DB bersama |
-| Arsip sebelum hapus | **opsional, butuh keputusan (R7 di `03-arch.md`)** | Bila compliance minta agregat 1 tahun: job yang sama menulis `INSERT INTO audit_daily SELECT date_trunc('day',created_at), app_id, channel, status, count(*) ... GROUP BY 1,2,3,4` sebelum DELETE. Tabel `audit_daily` ± 10 baris/hari |
+| Arsip sebelum hapus | **WAJIB (diputuskan user 2026-12-08)**: job yang sama menulis agregat ke `audit_daily` SEBELUM `DELETE`. Lihat §6.1 |
+
+### 6.1 Arsip agregat harian — `audit_daily` (WAJIB)
+
+Keputusan user: data mentah dihapus setelah 90 hari, tapi ringkasan harian **disimpan permanen**.
+
+```sql
+-- 06_audit_daily.sql
+CREATE TABLE audit_daily (
+  day             date        NOT NULL,
+  app_id          text        NOT NULL,
+  channel         text        NOT NULL,
+  status          text        NOT NULL,
+  priority        text        NOT NULL,
+  message_count   integer     NOT NULL,
+  failed_count    integer     NOT NULL DEFAULT 0,
+  dead_letter_count integer   NOT NULL DEFAULT 0,
+  total_cost      numeric(14,4) NULL,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+
+  CONSTRAINT audit_daily_pk PRIMARY KEY (day, app_id, channel, status, priority),
+  CONSTRAINT audit_daily_channel_ck CHECK (channel IN ('sms','email')),
+  CONSTRAINT audit_daily_count_ck   CHECK (message_count > 0)
+);
+
+CREATE INDEX audit_daily_day_idx ON audit_daily (day DESC);
+```
+
+Urutan job purge (satu transaksi per batch):
+
+```sql
+-- 1) agregasi H-91 (hanya hari yang akan dihapus), idempoten
+INSERT INTO audit_daily (day, app_id, channel, status, priority,
+                         message_count, failed_count, dead_letter_count, total_cost)
+SELECT date_trunc('day', created_at)::date, app_id, channel, status, priority,
+       count(*),
+       count(*) FILTER (WHERE status = 'failed'),
+       count(*) FILTER (WHERE status = 'dead_letter'),
+       sum(cost)
+  FROM messages
+ WHERE created_at <  now() - interval '90 days'
+   AND created_at >= now() - interval '91 days'
+ GROUP BY 1,2,3,4,5
+    ON CONFLICT (day, app_id, channel, status, priority) DO NOTHING;   -- idempoten
+
+-- 2) baru hapus batch-nya (DELETE bertahap 5.000 seperti §6)
+```
+
+`DO NOTHING` membuat job aman dijalankan dua kali. Agregasi dilakukan **per hari yang keluar**,
+bukan seluruh tabel, supaya tetap ringan.
+
+Ukuran: ~10 app × 2 channel × 5 status × 2 priority = maks 200 baris/hari,
+realistis < 20 baris/hari. Setahun < 8.000 baris. Tidak perlu purge.
+
+**Yang hilang dari arsip:** detail per pesan (`recipient`, `request_id`, `error_code`).
+Kalau compliance nanti minta itu, arsip harus disimpan sebagai dump, bukan tabel agregat.
+
+| Detail | Nilai |
+|---|---|
+| Retensi `audit_daily` | selamanya (agregat, < 8.000 baris/tahun) |
 | Retensi `schema_migrations` | selamanya | Puluhan baris |
 
 Idempoten: job aman dijalankan 2× (DELETE kedua = 0 baris). Kalau job mati di tengah, sisa baris dipurge besok — tidak ada state.
