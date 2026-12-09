@@ -4,8 +4,8 @@
 |---|---|
 | Slug | `sms-smtp-gateway` |
 | Ukuran | M |
-| Fase sekarang | SA (selesai) |
-| Gate | **menunggu approve user** |
+| Fase sekarang | Dev (berjalan) |
+| Gate | menunggu artefak Dev |
 
 ## Fase
 
@@ -13,8 +13,8 @@
 |---|---|---|---|
 | Brief | `00-brief.md` | selesai | — |
 | PM | `01-one-pager.md`, `02-prd.md` | selesai (revisi 2) | **approved** |
-| SA | `03-arch.md`, `04-ddl.md`, `05-api-spec.md` | selesai | **menunggu approve** |
-| Dev | `06-plan.md` | belum | — |
+| SA | `03-arch.md`, `04-ddl.md`, `05-api-spec.md` | selesai | **approved** |
+| Dev | `06-plan.md` | berjalan | menunggu user |
 | QA | `08-test-plan.md` | belum | — |
 | Sign-off | `10-signoff.md` | belum | — |
 
@@ -33,7 +33,7 @@ Item non-blocker yang dicek saat implementasi:
 |---|---|---|
 | ~~S1~~ | ~~Reuse Redis existing~~ **DIPUTUSKAN**: container Redis kedua | `fbb-redis` milik aplikasi lain, `maxmemory-policy` level instance |
 | ~~S2~~ | ~~Arsip agregat harian~~ **DIPUTUSKAN**: perlu arsip | Tabel `audit_daily` diisi job purge sebelum DELETE |
-| S3 | Pepper untuk hash API key (`GW_KEY_PEPPER`) | Menunggu jawaban user |
+| ~~S3~~ | ~~Pepper untuk hash API key~~ **DIPUTUSKAN**: pakai pepper (`GW_KEY_PEPPER`) | Hash = SHA-256(pepper ‖ key), pepper hanya di env, tidak di DB |
 | ~~S4~~ | ~~Grant schema `gw`~~ **DIPUTUSKAN**: user punya akses root, create DB + user khusus sendiri | User khusus grant hanya di schema `gw` |
 
 ## Riwayat
@@ -44,3 +44,4 @@ Item non-blocker yang dicek saat implementasi:
 - 2026-12-08: revisi 2 — blocker jaringan ditutup (VM sudah proven konek ke 2 kanal). R9 & A11 ditutup. Gate PM bersih, siap approve
 - 2026-12-08: **gate PM di-approve user.** Fase SA dimulai. Constraint baru: 1 VM saja, PostgreSQL pakai instance existing tim
 - 2026-12-08: fase SA selesai. 3 dokumen: arsitektur (351 L), DDL (354 L), API spec (409 L). Redis list + BLMPOP, bukan broker. Rekonsiliasi Postgres→Redis menutup celah pesan hilang
+- 2026-12-08: **gate SA di-approve user.** S1 Redis terpisah, S2 audit_daily wajib, S3 pepper dipakai, S4 user root siap create DB. Fase SA ditutup, lanjut Dev
