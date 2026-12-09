@@ -4,7 +4,7 @@
 |---|---|
 | Slug | `sms-smtp-gateway` |
 | Ukuran | M |
-| Fase sekarang | Dev (selesai) |
+| Fase sekarang | Dev (selesai) — coding oleh manusia/agent + review |
 | Gate | **menunggu approve user** |
 
 ## Fase
@@ -15,7 +15,8 @@
 | PM | `01-one-pager.md`, `02-prd.md` | selesai (revisi 2) | **approved** |
 | SA | `03-arch.md`, `04-ddl.md`, `05-api-spec.md` | selesai | **approved** |
 | Dev | `06-plan.md` | selesai | **menunggu approve** |
-| QA | `08-test-plan.md` | belum | — |
+| Implementasi | `07-impl-*.md` | **di luar alur AI** — dikerjakan manusia / coding agent + review PR | — |
+| QA | `08-test-plan.md` | belum — ditulis setelah kode ada | — |
 | Sign-off | `10-signoff.md` | belum | — |
 
 ## Blocker
@@ -45,3 +46,4 @@ Item non-blocker yang dicek saat implementasi:
 - 2026-12-08: **gate PM di-approve user.** Fase SA dimulai. Constraint baru: 1 VM saja, PostgreSQL pakai instance existing tim
 - 2026-12-08: fase SA selesai. 3 dokumen: arsitektur (351 L), DDL (354 L), API spec (409 L). Redis list + BLMPOP, bukan broker. Rekonsiliasi Postgres→Redis menutup celah pesan hilang
 - 2026-12-08: **gate SA di-approve user.** S1 Redis terpisah, S2 audit_daily wajib, S3 pepper dipakai, S4 user root siap create DB. Fase SA ditutup, lanjut Dev
+- 2026-12-08: fase Dev selesai (27 task, 2 sprint). **Keputusan user: coding tidak dilakukan oleh AI team**, dikerjakan manusia atau coding agent terpisah lalu direview. `08-test-plan.md` ditulis setelah kode ada, bukan dari plan saja
