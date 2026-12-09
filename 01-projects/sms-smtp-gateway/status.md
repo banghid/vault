@@ -4,8 +4,8 @@
 |---|---|
 | Slug | `sms-smtp-gateway` |
 | Ukuran | M |
-| Fase sekarang | Dev (berjalan) |
-| Gate | menunggu artefak Dev |
+| Fase sekarang | Dev (selesai) |
+| Gate | **menunggu approve user** |
 
 ## Fase
 
@@ -14,7 +14,7 @@
 | Brief | `00-brief.md` | selesai | — |
 | PM | `01-one-pager.md`, `02-prd.md` | selesai (revisi 2) | **approved** |
 | SA | `03-arch.md`, `04-ddl.md`, `05-api-spec.md` | selesai | **approved** |
-| Dev | `06-plan.md` | berjalan | menunggu user |
+| Dev | `06-plan.md` | selesai | **menunggu approve** |
 | QA | `08-test-plan.md` | belum | — |
 | Sign-off | `10-signoff.md` | belum | — |
 
